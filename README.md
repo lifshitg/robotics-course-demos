@@ -22,7 +22,7 @@ if it is private. PowerPoint files may need to be downloaded to open.
 | 3 | Gazebo and robot kinematics | [PDF](week03_kinematics/GAZEBO_AND_KINEMATICS.pdf) · [PowerPoint](week03_kinematics/GAZEBO_AND_KINEMATICS.pptx) | [Notes](week03_kinematics/TEACHING_NOTES.md) · [Plan](week03_kinematics/PRESENTATION_PLAN.md) | [Two-joint arm](week03_kinematics/demo/README.md) |
 | 4 | Configuration space and PRM | [PDF](week04_motion_planning/CONFIGURATION_SPACE_AND_PRM.pdf) · [PowerPoint](week04_motion_planning/CONFIGURATION_SPACE_AND_PRM.pptx) | [Notes](week04_motion_planning/TEACHING_NOTES.md) · [Plan](week04_motion_planning/PRESENTATION_PLAN.md) | [Interactive planning](week04_motion_planning/demo/README.md) |
 | 5 | Classical planning and task-and-motion planning | [PDF](week05_task_motion_planning/CLASSICAL_PLANNING_AND_TAMP.pdf) · [PowerPoint](week05_task_motion_planning/CLASSICAL_PLANNING_AND_TAMP.pptx) | [Notes](week05_task_motion_planning/TEACHING_NOTES_UPDATED.md) · [Plan](week05_task_motion_planning/PRESENTATION_PLAN.md) | [Delivery planning](week05_task_motion_planning/demo/README.md) |
-| 6 | MDPs: from actions to policies | [PDF](week06_mdps/MARKOV_DECISION_PROCESSES.pdf) · [PowerPoint](week06_mdps/MARKOV_DECISION_PROCESSES.pptx) | [Notes](week06_mdps/TEACHING_NOTES.md) · [Plan](week06_mdps/PRESENTATION_PLAN.md) | [Bellman backups](week06_mdps/demo/README.md) |
+| 6 | MDPs: solving on the board | [Worked theory PDF](week06_mdps/MDPS_BOARD_NOTES.pdf) · [Backup slides](week06_mdps/MARKOV_DECISION_PROCESSES.pdf) · [Backup PowerPoint](week06_mdps/MARKOV_DECISION_PROCESSES.pptx) | [Theory guide](week06_mdps/TEACHING_NOTES_THEORY.md) · [Source/build](week06_mdps/board_notes/README.md) · [Backup notes](week06_mdps/TEACHING_NOTES.md) | [Board order](week06_mdps/TEACHING_NOTES_THEORY.md#board-order-and-timing) · [Backup demo](week06_mdps/demo/README.md) |
 | 7 | Imitation learning in MuJoCo | [PDF](week07_imitation_learning/MUJOCO_AND_IMITATION_LEARNING.pdf) · [PowerPoint](week07_imitation_learning/MUJOCO_AND_IMITATION_LEARNING.pptx) | [Notes](week07_imitation_learning/TEACHING_NOTES.md) · [Plan](week07_imitation_learning/PRESENTATION_PLAN.md) | [Expert-to-learner](week07_imitation_learning/demo/README.md) |
 | 8 | Q-learning | [PDF](week08_q_learning/Q_LEARNING.pdf) · [PowerPoint](week08_q_learning/Q_LEARNING.pptx) | [Notes](week08_q_learning/TEACHING_NOTES.md) · [Plan](week08_q_learning/PRESENTATION_PLAN.md) | [Interactive Gridworld](week08_q_learning/demo/README.md) |
 | 9 | Policy gradients and actor–critic | [PDF](week09_actor_critic/POLICY_GRADIENTS_AND_ACTOR_CRITIC.pdf) · [PowerPoint](week09_actor_critic/POLICY_GRADIENTS_AND_ACTOR_CRITIC.pptx) | [Notes](week09_actor_critic/TEACHING_NOTES.md) · [Plan](week09_actor_critic/PRESENTATION_PLAN.md) | [MuJoCo actor–critic](week09_actor_critic/demo/README.md) |
@@ -40,6 +40,11 @@ Week 5 uses the revised deck: 23 visible slides, no hidden slides, with
 15 minutes PDDL, 15 minutes TAMP, 10 minutes demo, and 5 minutes recap. Its PDF
 includes all 23 pages. The delivery demo is unchanged.
 
+Week 6 uses a 14-page worked theory handout based on the professor's Lectures 10
+and 11: 40 minutes of board work plus five minutes for questions or optional
+primal/dual LP intuition. The original slideshow, demo, teaching notes, and
+[presentation plan](week06_mdps/PRESENTATION_PLAN.md) are retained as backups.
+
 ## Planned sessions
 
 - [Week 11 — POMDP homework walkthrough](week11_pomdp/README.md): pending the homework; currently a provisional session plan.
@@ -50,7 +55,8 @@ includes all 23 pages. The delivery demo is unchanged.
 Run demo commands from the repository root unless the week's README says otherwise.
 Each demo has its own dependencies and setup instructions. Weeks 1–3 use ROS 2
 and related robotics tools; later demos use the Python environments documented
-in their individual READMEs. Week 10 provides board work rather than an executable demo.
+in their individual READMEs. Weeks 6 and 10 provide board work for the main session;
+Week 6 also retains its original executable demo as a backup.
 
 Each prepared week includes `TEACHING_NOTES.md`, `PRESENTATION_PLAN.md`, and a
 `demo/` directory. Where a `slides/README.md` is present, it documents rebuilding

@@ -1,0 +1,585 @@
+\documentclass[14pt,a4paper]{extarticle}
+\usepackage[margin=20mm,headheight=16pt,headsep=8mm,footskip=12mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,array,enumitem,fancyhdr,xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[hidelinks,pdfauthor={Robotics and Autonomous Systems -- TA materials},pdftitle={Week 6: Solving MDPs on the Board}]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlength{\abovedisplayskip}{7pt}
+\setlength{\belowdisplayskip}{7pt}
+\setlist{nosep,leftmargin=1.4em,topsep=4pt}
+\definecolor{quiet}{gray}{0.38}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\scriptsize ROBOTICS \& AUTONOMOUS SYSTEMS \quad / \quad WEEK 6}
+\fancyhead[R]{\scriptsize WORKED BOARD NOTES}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\scriptsize\color{quiet}\sources}
+\fancyfoot[R]{\scriptsize\thepage\ / 14}
+\newcommand{\sources}{}
+\newcommand{\sheet}[3]{\ifnum\value{page}>0\relax\ifdefined\started\newpage\fi\fi\gdef\started{yes}\gdef\sources{#3}{\small\color{quiet}#1}\par\vspace{3pt}{\LARGE\bfseries\raggedright\hyphenpenalty=10000 #2\par}\vspace{7pt}}
+\newcommand{\subhead}[1]{\par\vspace{5pt}\textbf{#1}\par}
+\newcommand{\prompt}[1]{\par\textit{Predict first: #1}\par}
+\newcommand{\notespace}{\vfill\textcolor{quiet}{\scriptsize Board notes / questions}\par\vspace{10mm}}
+\newcommand{\st}{\mathrm{start}}
+\newcommand{\dt}{\mathrm{detour}}
+\newcommand{\sa}{\mathrm{safe}}
+\newcommand{\ri}{\mathrm{risky}}
+\newcommand{\Greedy}{\operatorname{Greedy}}
+\newcommand{\argmax}{\operatorname*{arg\,max}}
+\begin{document}
+
+\sheet{FOUNDATIONS \quad / \quad 0--7 MINUTES}{1. Why an MDP?}{Lecture 10, printed slides 3--15}
+Last week, planning connected symbolic actions to geometric feasibility.
+A feasible grasp can still slip. A feasible drive can still leave the robot
+stuck. Uncertain outcomes require decisions about what happens next.
+
+\subhead{An action is our choice; its outcome is not}
+Suppose \emph{drive} reaches the destination with probability $0.8$, gets
+stuck with probability $0.1$, and leaves the robot where it started with
+probability $0.1$. A fixed sequence such as ``drive, unload'' does not
+specify how to recover or retry.
+
+A \textbf{policy} specifies an action for each observed state. Its induced
+transition graph can branch and contain cycles. Even a deterministic
+policy can produce random trajectories.
+
+\subhead{Why rewards?}
+Reaching a goal is one objective. A robot may instead operate continuously,
+trade time against energy, or balance reward against failure risk.
+An MDP combines stochastic transitions with a numerical objective.
+An SSP is a special goal-reaching formulation; today we focus on discounted MDPs.
+
+\subhead{What must the state remember?}
+If a low battery changes the chance that \emph{drive} succeeds, location
+alone is insufficient. Include the relevant battery information in the state.
+Given the current state and action, older history should add no predictive
+information about the next state: this is the \textbf{Markov property}.
+\[
+\Pr(S_{t+1}=s'\mid S_0,A_0,\ldots,S_t=s,A_t=a)
+=P(s'\mid s,a).
+\]
+The prime in $s'$ means ``next state.''
+
+\textbf{Assumptions today:} observed Markov states, finite states/actions,
+bounded rewards, and $\gamma<1$. These ensure finite discounted values.
+The lecture's $\gamma=1$ SSP examples need separate termination assumptions.
+
+\prompt{If the drive fails, should the next action depend on what actually happened?}
+Yes. Under full observation, the policy uses the resulting state to choose
+whether to retry, recover, or continue.
+\notespace
+
+\sheet{FOUNDATIONS}{2. Definition, policy, V and Q}{Lecture 10, printed slides 14--26, 33--34, and 41}
+\[
+\mathcal M=\langle S,A,P,R,\gamma\rangle.
+\]
+\begin{itemize}
+\item $S$: finite states; $A(s)\subseteq A$: applicable actions at $s$.
+\item $P(s'\mid s,a)$: probability of next state $s'$ after choosing $a$ in $s$.
+It is nonnegative and $\sum_{s'}P(s'\mid s,a)=1$.
+\item $R(s,a)=\mathbb E[R_t\mid S_t=s,A_t=a]$: expected immediate reward.
+$R_t$ is the realized reward following action $A_t$.
+\item $\gamma\in[0,1)$: discount applied to each additional future step.
+\end{itemize}
+\subhead{Policies choose actions}
+Deterministic: $\pi(s)\in A(s)$. Stochastic: probabilities $\pi(a\mid s)$ sum
+to one. Stationary rules are time independent; $\pi$ chooses actions, $P$ outcomes.
+
+\subhead{Return, state value, and action value}
+\[
+G_t=\sum_{k=0}^{\infty}\gamma^k R_{t+k},\quad
+\begin{aligned}
+V^\pi(s)&=\mathbb E_\pi[G_t\mid S_t=s],\\
+Q^\pi(s,a)&=\mathbb E_\pi[G_t\mid S_t=s,A_t=a].
+\end{aligned}
+\]
+Both measure expected discounted return. $V^\pi$ follows $\pi$ from $s$;
+$Q^\pi$ takes $a$ first, then follows $\pi$.
+
+\subhead{Bellman expectation equation for $Q^\pi$}
+\[
+Q^\pi(s,a)=R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^\pi(s').
+\]
+Compute Q from V \emph{and the model}: reward plus discounted future value.
+
+\subhead{Compute V from Q using the policy}
+\[
+V^\pi(s)=\sum_a\pi(a\mid s)Q^\pi(s,a).
+\]
+For deterministic $\pi$, this is $V^\pi(s)=Q^\pi(s,\pi(s))$.
+For optimal values, replace the policy average with a maximum:
+\[
+V^*(s)=\max_a Q^*(s,a),\qquad \pi^*(s)\in\argmax_a Q^*(s,a).
+\]
+Here $V^*(s)=\max_\pi V^\pi(s)$. The same Q-from-V formula applies with
+$Q^*$ and $V^*$. An optimal deterministic stationary policy exists.
+
+\sheet{FOUNDATIONS}{3. One model, two Bellman equations}{Lecture 10, printed slides 29--37; delivery example: existing TA model}
+\textbf{Delivery robot.} States: start, detour, delivered, failed.
+Set $\gamma=0.9$. Rewards below are paid on the transition.
+\begin{center}
+\begin{tikzpicture}[>=Stealth,line width=0.65pt,
+ state/.style={draw,rounded corners=2pt,minimum width=19mm,minimum height=7mm,font=\small},
+ terminal/.style={state,double,double distance=1.3pt},
+ every edge/.style={draw,->},every node/.style={font=\small}]
+\node[state] (start) at (0,0) {start};
+\node[state] (detour) at (4.6,1.0) {detour};
+\node[terminal] (delivered) at (10.0,1.0) {delivered};
+\node[terminal] (failed) at (10.0,-1.0) {failed};
+\node[circle,fill,inner sep=1.5pt] (chance) at (4.6,-1.0) {};
+\path (start.north east) edge node[above,sloped] {safe; $1,-1$} (detour.west);
+\path (detour.east) edge node[above] {finish; $1,+8$} (delivered.west);
+\path (start.south east) edge node[below,sloped] {risky} (chance);
+\path (chance) edge node[above,sloped] {$0.8,+10$} (delivered.south west);
+\path (chance) edge node[below] {$0.2,-10$} (failed.west);
+\end{tikzpicture}
+\end{center}
+{\small Labels: action; probability, reward. Dot: risky outcome split, not a state.
+Double borders: absorbing terminals, with stay probability $1$ and reward $0$.\par}
+\begin{center}\small
+\begin{tabular}{@{}llllr@{}}\toprule
+State & Action & Next state & Probability & Reward\\\midrule
+start & safe & detour & $1$ & $-1$\\
+start & risky & delivered & $0.8$ & $10$\\
+start & risky & failed & $0.2$ & $-10$\\
+detour & finish & delivered & $1$ & $8$\\
+either terminal & stay & same terminal & $1$ & $0$\\\bottomrule
+\end{tabular}\end{center}
+Arrival rewards occur once; future terminal values are zero.
+The risky expected reward is $R(\st,\ri)=0.8(10)+0.2(-10)=6$.
+The safe route's smaller delivery reward is an illustrative preference.
+\subhead{Bellman expectation equation for $V^\pi$}
+Split $G_t=R_t+\gamma G_{t+1}$ and average over actions and next states:
+\[
+V^\pi(s)=\sum_{a\in A(s)}\pi(a\mid s)
+\left[R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^\pi(s')\right].
+\]
+For deterministic $\pi$, use only $a=\pi(s)$.
+\subhead{Bellman optimality equation for $V^*$}
+\[
+V^*(s)=\max_{a\in A(s)}
+\left[R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^*(s')\right].
+\]
+\textbf{Average outcomes; maximize actions.} We control the action, not
+which successor occurs. The fixed-policy equations are linear in values;
+the maximum makes the optimality equations nonlinear.
+
+\sheet{DIRECT EVALUATION \quad / \quad 7--14 MINUTES}{4. Solve a fixed policy analytically}{Lecture 11, printed slides 3--5}
+For a fixed policy, enumerate $n$ states. Let $v^\pi\in\mathbb R^n$ and
+$r_\pi\in\mathbb R^n$ be column vectors, and $P_\pi\in\mathbb R^{n\times n}$.
+\[
+P_\pi(s,s')=\sum_a\pi(a\mid s)P(s'\mid s,a),
+\qquad r_\pi(s)=\sum_a\pi(a\mid s)R(s,a).
+\]
+\subhead{Bellman expectation equations: matrix form}
+\[
+v^\pi=r_\pi+\gamma P_\pi v^\pi
+\quad\Longleftrightarrow\quad
+(I-\gamma P_\pi)v^\pi=r_\pi.
+\]
+For $\gamma<1$, the matrix is invertible, so formally
+\[
+v^\pi=(I-\gamma P_\pi)^{-1}r_\pi.
+\]
+In practice, solve the linear system rather than constructing the inverse.
+
+\subhead{Safe policy: two simultaneous equations}
+Substitute terminal values $0$ and order the unknowns as $(\st,\dt)$:
+\[
+P_\pi=\begin{bmatrix}0&1\\0&0\end{bmatrix},\qquad
+r_\pi=\begin{bmatrix}-1\\8\end{bmatrix}.
+\]
+The reduced matrix has row sums below one where transitions go to omitted terminals.
+\[
+\begin{bmatrix}1&-0.9\\0&1\end{bmatrix}
+\begin{bmatrix}V^\pi(\st)\\V^\pi(\dt)\end{bmatrix}
+=\begin{bmatrix}-1\\8\end{bmatrix}.
+\]
+Thus $V^\pi(\dt)=8$ and $V^\pi(\st)=-1+0.9(8)=6.2$.
+For the risky policy, the reduced $P_\pi$ is zero and $r_\pi=(6,8)^\mathsf T$,
+so its values are $(6,8)^\mathsf T$.
+\textbf{Terminal transitions still contribute their immediate rewards.}
+\notespace
+
+\sheet{DIRECT EVALUATION}{5. Limits of direct evaluation}{Lecture 11, printed slides 3--5 and 36; Lecture 10, slide 19}
+\subhead{1. Evaluation is not optimization}
+The policy was given when we formed $P_\pi$. Solving the system tells us
+how good those action choices are. It does not select the best actions.
+In the optimality equation, the maximizing action depends on the values
+we are trying to compute. We cannot simply invert that maximum.
+
+\subhead{2. Explicit systems can be too large}
+A dense direct solve typically costs $O(n^3)$ arithmetic and stores
+$O(n^2)$ matrix entries. Sparse systems can be much cheaper, but their
+structure matters.
+
+If the state includes $k$ Boolean variables, there may already be $2^k$
+states. A compact symbolic description does not make the corresponding
+explicit matrix small. For all actions, a dense transition model can
+require $O(|A|n^2)$ entries.
+
+\subhead{3. The model may not be available}
+We may not know every transition probability, or may only be able to
+query a small part of the model. A direct solve needs enough information
+to construct the fixed-policy equations.
+
+\textbf{Keep two problems separate.} The dynamic programming methods
+coming next avoid a large simultaneous solve, but ordinary VI and PI
+still need transition probabilities and rewards for the backups they perform.
+Learning an unknown model or learning directly from samples comes later.
+
+\subhead{What should we exploit instead?}
+Bellman's equation connects a state to its immediate successors.
+We can use that local structure to update value estimates and improve
+decisions without solving the whole system at once.
+\notespace
+
+\sheet{VALUE ITERATION \quad / \quad 14--23 MINUTES}{6. From evaluation to value iteration}{Lecture 11, printed slides 6, 10, and 13--14}
+\subhead{Bellman expectation backup: fixed policy}
+For repeated evaluation of a deterministic policy, initialize $v_0$ and compute
+\[
+v_{k+1}(s)=R(s,\pi(s))+
+\gamma\sum_{s'}P(s'\mid s,\pi(s))v_k(s').
+\]
+For a stochastic policy, average its action choices:
+\[
+v_{k+1}(s)=\sum_a\pi(a\mid s)
+\left[R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)v_k(s')\right].
+\]
+This is $v_{k+1}=T^\pi v_k$. Keep $\pi$ fixed; the limit is $V^\pi$.
+
+\subhead{Bellman optimality backup: value iteration}
+\[
+\boxed{v_{k+1}(s)=\max_{a\in A(s)}
+\left[R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)v_k(s')\right].}
+\]
+This is $v_{k+1}=Tv_k$: \textbf{value iteration} (VI), converging to $V^*$.
+An operator here is simply a rule taking one value vector to another.
+
+\subhead{Synchronous VI algorithm}
+\begin{enumerate}
+\item Initialize $v_0$, for example all zeros; choose tolerance $\varepsilon>0$.
+\item Compute $v_{k+1}(s)$ for every state using the same old vector $v_k$.
+\item Measure $\Delta_k=\|v_{k+1}-v_k\|_\infty$; repeat until small enough.
+\item From the returned vector $v$, extract
+\end{enumerate}
+\[
+\pi(s)\in\argmax_{a\in A(s)}
+\left[R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)v(s')\right].
+\]
+Page 7 relates the tolerance to value error. Maintain separate old/new
+vectors so a sweep does not accidentally use newly updated entries.
+\notespace
+
+\sheet{VALUE ITERATION}{7. VI by hand and convergence}{Lecture 11, printed slides 13--15 and 21--23}
+\prompt{Starting from zero, does the start value immediately become $6.2$?}
+\[
+v_{k+1}(\dt)=8,\qquad
+v_{k+1}(\st)=\max\{-1+0.9v_k(\dt),\ 6\}.
+\]
+\begin{center}\small
+\begin{tabular}{@{}lrrl@{}}\toprule
+Vector & Start & Detour & Greedy start action from this vector\\\midrule
+$v_0$ & $0$ & $0$ & risky\\
+$v_1$ & $6$ & $8$ & safe\\
+$v_2$ & $6.2$ & $8$ & safe\\
+$v_3$ & $6.2$ & $8$ & safe\\\bottomrule
+\end{tabular}\end{center}
+Both terminals remain zero. $v_1(\st)$ used $v_0(\dt)=0$.
+But a greedy policy from $v_1$ looks ahead using $v_1(\dt)=8$:
+it already chooses safe. Decisions can settle before the values.
+
+\subhead{Why convergence is guaranteed here}
+The infinity norm is $\|z\|_\infty=\max_s|z(s)|$. Averaging cannot
+increase the largest difference, and
+$|\max_a f_a-\max_a g_a|\leq\max_a|f_a-g_a|$. Therefore
+\[
+\|Tv-Tw\|_\infty\leq\gamma\|v-w\|_\infty.
+\]
+For $\gamma<1$, contraction gives a unique fixed point $V^*$ and convergence.
+For a synchronous sweep, the returned new vector satisfies
+\[
+\|v_{k+1}-V^*\|_\infty\leq\frac{\gamma\Delta_k}{1-\gamma}.
+\]
+Thus require this bound to be at most the desired value error $\varepsilon$.
+
+\subhead{Cycles explain why VI can take time}
+One state, reward $1$ each step, and a self-loop give
+\[
+v_{k+1}=1+\gamma v_k,\quad
+v_k=\frac{1-\gamma^k}{1-\gamma},\quad V^*=\frac1{1-\gamma}.
+\]
+At $\gamma=0.9$: $0,1,1.9,2.71,\ldots\to10$.
+From zero, 1\% relative error needs 44 sweeps at $0.9$, but 459 at $0.99$.
+These discounted arguments do not automatically apply to $\gamma=1$.
+
+\sheet{VI IMPROVEMENTS \quad / \quad 23--29 MINUTES}{8. In-place value iteration}{Lecture 11, printed slide 18}
+Synchronous VI stores old and new vectors. \textbf{In-place VI}
+(Gauss--Seidel) keeps one vector and reuses entries as soon as they change:
+\[
+v(s)\leftarrow\max_{a\in A(s)}
+\left[R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)v(s')\right].
+\]
+Every right-hand-side entry means its \emph{latest available} value.
+
+\subhead{Same model, different propagation speed}
+Initialize both nonterminal values to zero.
+\begin{enumerate}
+\item Update detour first: $v(\dt)\leftarrow8$.
+\item Update start using that new information:
+\[
+v(\st)\leftarrow\max\{-1+0.9(8),6\}=6.2.
+\]
+\end{enumerate}
+One sweep gives the final values. In contrast, synchronous VI needs two
+informative sweeps because the first start update cannot see the new detour value.
+
+\prompt{What if we update start before detour?}
+The first sweep gives $(6,8)$; the second propagates the improvement to start.
+The numerical sequence depends on the update order.
+
+\subhead{Why this matters}
+When rewards are far away, successor-first updates can propagate their
+effect through many predecessors in one sweep. A useful order can save work;
+an arbitrary order need not be faster.
+
+The known model is still used in every backup. The storage improvement
+is one value vector rather than two; the transition model may dominate memory.
+The stopping bound on page 7 was for synchronous sweeps. For any candidate
+$v$, use the full Bellman residual to certify its value error:
+\[
+\|v-V^*\|_\infty\leq
+\frac{\|Tv-v\|_\infty}{1-\gamma}.
+\]
+\notespace
+
+\sheet{VI IMPROVEMENTS}{9. Asynchronous updates}{Lecture 11, printed slides 19--20}
+Instead of sweeping all states, choose one state $s_k$ and update only it:
+\[
+v(s_k)\leftarrow\max_{a\in A(s_k)}
+\left[R(s_k,a)+\gamma\sum_{s'}P(s'\mid s_k,a)v(s')\right].
+\]
+Leave $v(s)$ unchanged for $s\ne s_k$. The selection of $s_k$ may depend
+on where useful information has just changed.
+
+\subhead{A reason to choose updates carefully}
+In the delivery graph, the new value at detour changes the backup at start.
+Update detour, then its predecessor start. Spending more backups on already
+settled terminal states would reveal nothing new.
+
+On a large graph, many states may be nearly settled while a smaller
+region still needs work. A schedule can focus computation there while
+continuing to revisit the rest.
+
+\subhead{The convergence condition matters}
+For a finite discounted MDP, asynchronous backups using current estimates
+converge if \textbf{every state is updated infinitely often}.
+Different valid schedules change the speed, not the limiting value.
+
+\prompt{Can we update only start forever?}
+No. If detour is left at zero, every start backup gives
+\[
+v(\st)=\max\{-1+0.9(0),6\}=6.
+\]
+The locally unchanged value is still wrong: the optimal value is $6.2$.
+The neglected successor prevents the useful information from arriving.
+
+\textbf{Distinction:} in-place describes reuse of updated values;
+asynchronous describes which states receive backups. They can be combined.
+Selecting fewer states does not remove the need for their transition model.
+\notespace
+
+\sheet{POLICY ITERATION \quad / \quad 29--38 MINUTES}{10. Evaluate, then improve}{Lecture 11, printed slides 25--26}
+\subhead{Policy iteration: the class algorithm}
+\begin{enumerate}
+\item Initialize a policy $\pi_0$ arbitrarily; set $k=0$.
+\item Repeat:
+\begin{enumerate}[label=(\alph*)]
+\item \textbf{Policy evaluation:} compute $V^{\pi_k}$.
+\item \textbf{Policy improvement:} for every state, choose
+\end{enumerate}
+\end{enumerate}
+\[
+\pi_{k+1}(s)\in\argmax_{a\in A(s)}
+\left[R(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^{\pi_k}(s')\right].
+\]
+\hspace*{1.4em}Stop when $\pi_{k+1}=\pi_k$; otherwise increment $k$ and repeat.
+Evaluation computes the current policy's value before improvement changes
+its actions. On a tie, retain the current action if it is maximizing.
+
+\subhead{Work the complete loop}
+Initialize risky at start and finish at detour.
+\begin{enumerate}
+\item Evaluate: $V^{\pi_0}(\st)=6$, $V^{\pi_0}(\dt)=8$.
+\item Improve at start by comparing
+\[
+Q^{\pi_0}(\st,\sa)=-1+0.9(8)=6.2,
+\qquad Q^{\pi_0}(\st,\ri)=6.
+\]
+Choose safe. The old policy still has
+$V^{\pi_0}(\st)=Q^{\pi_0}(\st,\ri)=6$ because it chooses risky.
+Fixed-policy V uses that policy's action; improvement compares all Q-values.
+\item Reevaluate the safe policy: $V^{\pi_1}=(6.2,8)^\mathsf T$.
+Improvement leaves it unchanged, so stop.
+\end{enumerate}
+
+\subhead{Why improvement works}
+Greediness gives $T^{\pi_{k+1}}V^{\pi_k}\geq V^{\pi_k}$.
+Repeated evaluation is monotone and converges to $V^{\pi_{k+1}}$, so
+values cannot decrease. If the policy changes under the tie rule, some
+state improves strictly. There are finitely many deterministic policies;
+therefore PI terminates. A stable policy satisfies Bellman optimality.
+
+\sheet{POLICY ITERATION}{11. Modified PI: how much evaluation?}{Lecture 11, printed slide 27}
+Full evaluation of every intermediate policy can be expensive. Modified
+policy iteration (MPI) performs only $m\geq1$ evaluation sweeps per round.
+
+\subhead{Follow this order}
+Initialize $v_0$ and a policy. At each round, first make the policy greedy
+with respect to $v_k$, then evaluate that policy for $m$ sweeps:
+\[
+\pi_{k+1}\in\Greedy(v_k),\qquad
+v_{k+1}=(T^{\pi_{k+1}})^m v_k.
+\]
+The superscript $m$ means applying the evaluation operator $m$ times.
+Start the evaluation from $v_k$, not from zero each time.
+
+\subhead{For $m=1$, this is exactly VI}
+The greedy action attains the maximum defining $Tv_k$. Therefore
+\[
+\boxed{v_{k+1}=T^{\pi_{k+1}}v_k=Tv_k.}
+\]
+This identity uses greedy improvement \emph{before} the single evaluation
+backup and synchronous updates. Fully evaluating each greedy policy gives
+PI, with the initialization and indexing shifted to this ordering.
+
+\subhead{Two rounds on the delivery example}
+\begin{enumerate}
+\item From $v_0=(0,0)$, greediness chooses risky at start.
+One evaluation sweep gives $v_1=(6,8)$.
+\item Greediness from $v_1$ chooses safe.
+One evaluation sweep gives $v_2=(6.2,8)$.
+\end{enumerate}
+Larger $m$ spends more work evaluating before changing the policy again;
+smaller $m$ improves more frequently.
+
+\textbf{Stopping:} after partial evaluation, an unchanged policy alone
+does not establish optimality. Check the optimality residual
+$\|Tv-v\|_\infty$; the error bound on page 8 applies.
+\notespace
+
+\sheet{RECAP \quad / \quad 38--40 MINUTES}{12. What is fixed, and what improves?}{Lecture 11, printed slides 10--11, 25--27, and 36}
+\begin{center}\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{34mm}>{\raggedright\arraybackslash}p{44mm}>{\raggedright\arraybackslash}p{83mm}@{}}\toprule
+Method & Fixed / updated & Main work\\\midrule
+Direct evaluation & Fix $\pi$; solve $V^\pi$ & One simultaneous linear system.\\
+Iterative evaluation & Fix $\pi$; update $v$ & Repeated expectation backups $T^\pi v$.\\
+Value iteration & Update $v$; maximize actions & Optimality backups $Tv$; extract a greedy policy.\\
+Policy iteration & Evaluate, then change $\pi$ & Full evaluation plus greedy improvement.\\
+Modified PI & Greedy $\pi$, then $m$ sweeps & Partial evaluation; $m=1$ gives VI.\\\bottomrule
+\end{tabular}\end{center}
+
+\subhead{Four questions to check understanding}
+\textbf{1. What is averaged, and what is chosen?}
+Average successor outcomes with $P$. For a fixed stochastic policy,
+also average actions with $\pi$. For optimization, choose an action
+using the maximum; never maximize over nature's outcomes.
+
+\textbf{2. Why does the matrix inverse not solve optimality directly?}
+It assumes action choices are already fixed. The maximizing actions in
+Bellman optimality depend on the unknown value vector.
+
+\textbf{3. Can the greedy policy be correct before the values converge?}
+Yes: the delivery model's $v_1=(6,8)$ already induces safe. Correct
+action ranking need not require exact values. This is not a universal
+stopping rule.
+
+\textbf{4. Why is $m=1$ VI?}
+Choose a greedy policy from $v_k$, then apply one expectation backup:
+$T^{\pi_{k+1}}v_k=Tv_k$.
+
+\textbf{Takeaway:} these are planning methods using a supplied model.
+For homework, practice writing one Bellman equation, one synchronous VI
+sweep, and one complete PI evaluation--improvement round.
+\notespace
+
+\sheet{OPTIONAL \quad / \quad 40--45 MINUTES}{13. Primal LP: Bellman upper bounds}{Lecture 11, printed slides 29--31}
+An LP optimizes a linear objective subject to linear constraints.
+Here there is one real-valued variable $v(s)$ per state. Choose
+$\alpha(s)>0$ with $\sum_s\alpha(s)=1$:
+\[
+\begin{aligned}
+\min_{v\in\mathbb R^{|S|}}\quad&\sum_s\alpha(s)v(s)\\
+\text{subject to}\quad&v(s)\geq R(s,a)+
+\gamma\sum_{s'}P(s'\mid s,a)v(s')
+\quad\forall s,a.
+\end{aligned}
+\]
+Value variables may be negative. There is \emph{no} constraint $v\geq0$.
+Each inequality requires $v(s)$ to be at least the one-step value of one
+available action. Enforcing all actions means $v\geq Tv$.
+
+\subhead{Why minimize if the robot wants to maximize reward?}
+A feasible $v$ is an upper bound on optimal values. Monotonicity gives
+\[
+v\geq Tv\geq T^2v\geq\cdots\longrightarrow V^*.
+\]
+Also $V^*$ is feasible because $TV^*=V^*$. Minimizing positive weights
+selects the smallest feasible vector, $V^*$. These are bounds on the
+best reward, not actions chosen by minimizing reward.
+
+\subhead{One-state example}
+With one self-loop action, reward $1$, and $\gamma=0.9$, the LP is
+\[
+\min_v v\quad\text{subject to}\quad v\geq1+0.9v.
+\]
+The constraint says $v\geq10$; the minimum is $v=10$.
+
+The LP is polynomial in the size of an explicit model, which itself can
+be very large. Next, its dual gives a useful behavioral interpretation.
+\notespace
+
+\sheet{OPTIONAL}{14. Dual LP: discounted visitation flow}{Lecture 11, printed slides 31--35}
+View $\alpha$ as an initial-state distribution. For a policy $\pi$, define
+the \textbf{discounted occupancy} of a state--action pair:
+\[
+x(s,a)=\sum_{t=0}^{\infty}\gamma^t
+\Pr(S_t=s,A_t=a\mid\pi,\alpha).
+\]
+It is an expected discounted count, not a probability. Its total mass
+over a full absorbing or continuing model is $1/(1-\gamma)$.
+
+\subhead{The dual chooses a feasible pattern of visits}
+\[
+\max_{x\geq0}\quad\sum_s\sum_{a\in A(s)}x(s,a)R(s,a)
+\]
+subject to, for every state $s$,
+\[
+\underbrace{\sum_{a\in A(s)}x(s,a)}_{\text{visitation at }s}
+=\underbrace{\alpha(s)}_{\text{initial mass}}
++\underbrace{\gamma\sum_{\bar s,\bar a}
+x(\bar s,\bar a)P(s\mid\bar s,\bar a)}_{\text{discounted incoming flow}}.
+\]
+Every visit either starts at $s$ or arrives from a predecessor. Arrival
+one step later adds a discount factor. The objective adds the expected
+reward earned by all those visits. Primal and dual optimal objectives agree.
+
+\subhead{Same one-state example, same answer}
+Here $\alpha(s)=1$, so $x=1+0.9x$, giving $x=10$ and objective $10(1)=10$.
+It matches the primal optimum. The robot acts forever, but discounting
+makes the total count finite.
+
+\subhead{Recover the policy}
+When $\sum_bx(s,b)>0$, normalize:
+\[
+\pi(a\mid s)=\frac{x(s,a)}{\sum_bx(s,b)}.
+\]
+With strictly positive $\alpha$, every state has positive occupancy.
+For a general start distribution, zero-occupancy states require an
+arbitrary action choice. Occupancies summarize policy behavior; this
+view will be useful when learning from expert demonstrations.
+\end{document}
