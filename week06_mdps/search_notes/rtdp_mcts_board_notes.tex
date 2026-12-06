@@ -1,0 +1,226 @@
+\documentclass[14pt,a4paper]{extarticle}
+\usepackage[margin=20mm,headheight=16pt,headsep=8mm,footskip=12mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,array,enumitem,fancyhdr,xcolor,graphicx}
+\usepackage[hidelinks,pdfauthor={Robotics and Autonomous Systems -- TA materials},pdftitle={Week 6 continuation: RTDP and MCTS}]{hyperref}
+\graphicspath{{assets/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlength{\abovedisplayskip}{7pt}
+\setlength{\belowdisplayskip}{7pt}
+\setlist{nosep,leftmargin=1.4em,topsep=4pt}
+\definecolor{quiet}{gray}{0.38}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\scriptsize ROBOTICS \& AUTONOMOUS SYSTEMS \quad / \quad WEEK 6}
+\fancyhead[R]{\scriptsize SEARCH IN MDPS}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\scriptsize\color{quiet}\sources}
+\fancyfoot[R]{\scriptsize\thepage\ / 6}
+\newcommand{\sources}{}
+\newcommand{\sheet}[3]{\ifdefined\started\newpage\fi\gdef\started{yes}\gdef\sources{#3}{\small\color{quiet}#1}\par\vspace{3pt}{\LARGE\bfseries\raggedright\hyphenpenalty=10000 #2\par}\vspace{7pt}}
+\newcommand{\subhead}[1]{\par\vspace{5pt}\textbf{#1}\par}
+\newcommand{\argmax}{\operatorname*{arg\,max}}
+\newcommand{\Sim}{\operatorname{Sim}}
+\newcommand{\Rollout}{\operatorname{Rollout}}
+\newcommand{\Greedy}{\operatorname{Greedy}}
+\begin{document}
+
+\sheet{RTDP \quad / \quad 4 MINUTES}{1. Follow promising trajectories}{Lecture 12, printed slides 2--7 and 42}
+\textbf{Real-Time Dynamic Programming (RTDP)} uses the known start state
+$s_0$ to choose where to compute. It is asynchronous VI guided by simulated
+greedy trajectories, rather than a sweep over all states.
+
+\begin{center}
+\includegraphics[width=\linewidth]{rtdp_slide07.png}
+\end{center}
+{\small Algorithm reproduced from Ronen I. Brafman, Lecture 12, printed slide 7.
+$Tr(s,a,s')=P(s'\mid s,a)$ in our earlier notation.\par}
+
+\subhead{Read one trial intuitively}
+\begin{enumerate}
+\item Restart at $s_0$ and update the current state's value.
+\item Choose an action greedy with respect to the current values.
+\item Sample what happens, move to that state, and continue to a terminal.
+\item Repeat: changed values can redirect the next trial.
+\end{enumerate}
+
+\textbf{The crucial distinction:} the trajectory is sampled, but each value
+update is a \emph{full Bellman optimality backup}: maximize over actions and
+average all successor outcomes using the model. Only visited states are updated.
+
+\subhead{Optimism keeps unexplored possibilities promising}
+For reward maximization, initialize $v_0(s)\geq V^*(s)$, with terminal value zero.
+Zero is optimistic for nonpositive-reward goal problems; it is not generally
+optimistic when positive rewards are possible. A single unchanged sampled
+trial does not certify that all relevant values have converged.
+
+\sheet{MCTS \quad / \quad 4 MINUTES}{2. Four phases, one simulation}{Lecture 12, printed slides 39--45 and 48--49}
+\textbf{Monte Carlo Tree Search (MCTS)} estimates which action to take now
+by repeatedly simulating from the current state. A generative simulator supplies
+one possible successor and realized reward:
+\[
+(s',r)\sim\Sim(s,a).
+\]
+\begin{center}
+\includegraphics[width=0.95\linewidth]{mcts_slide45.png}
+\end{center}
+{\small Four-phase figure reproduced from Lecture 12, printed slide 45;
+its original Browne et al. (2012) attribution is retained above.\par}
+
+\begin{enumerate}
+\item \textbf{Selection:} descend through the tree, balancing good estimated
+returns with exploration; sample outcomes along the way.
+\item \textbf{Expansion:} add a new node reached by this simulation.
+\item \textbf{Simulation / rollout:} follow a simple default policy to
+estimate the continuation from that node.
+\item \textbf{Backpropagation:} use the sampled return to update the path's
+visit counts and average action values.
+\end{enumerate}
+
+\subhead{The outer search loop}
+Initialize the root's statistics. While the computation budget permits,
+select a path, expand its leaf, roll out, and backpropagate.
+Then choose the \textbf{most-visited root action}, execute it, observe the
+new state, and search again. The exploration bonus is for search selection,
+not for this final action recommendation.
+
+A simulator supplies model access without enumerating transition probabilities.
+Simulations stop at depth $H$, with zero continuation at the cutoff.
+
+\sheet{MCTS ALGORITHMS \quad / \quad 5 MINUTES}{3. Selection and expansion}{Lecture 12, printed slides 46--49}
+At a tree node with state $s$, store its visit count $N(s)$ and, for each
+action, count $N(s,a)$ and sample-average estimate $Q(s,a)$.
+Statistics belong to \emph{tree nodes}: the same world state at different
+depths has separate statistics. $Q$ here is an estimate, not an exact solution.
+
+\subhead{Selection: UCB action-selection rule}
+Try an unvisited action first. Otherwise choose
+\[
+a\in\argmax_a\left[
+\underbrace{Q(s,a)}_{\text{estimated return}}
++\underbrace{c\sqrt{\frac{\ln N(s)}{N(s,a)}}}_{\text{exploration bonus}}
+\right],\qquad c>0.
+\]
+The bonus favors less-tried actions. Handle unvisited actions before
+evaluating the fraction, so there is no division by zero.
+
+\subhead{Algorithm: Selection(root, $H$)}
+\begin{enumerate}
+\item Set current node $n$ to root, remaining depth $d=H$, and path empty.
+\item While $n$ is expanded, nonterminal, and $d>0$:
+\begin{enumerate}[label=(\alph*)]
+\item Choose action $a$ at $n$: unvisited first, otherwise largest UCB.
+\item Sample $(s',r)\sim\Sim(\text{state}(n),a)$.
+\item Record $(n,a,r)$ on the path. Move to the successor node for
+this action and sampled outcome; decrease $d$ by one.
+\end{enumerate}
+\item Return the reached node, remaining depth, and recorded path.
+\end{enumerate}
+Actions are selected by UCB; nature's outcomes are sampled, not maximized.
+
+\subhead{Algorithm: Expansion(node, $d$)}
+If the node is new, nonterminal, and $d>0$:
+\begin{enumerate}
+\item Add it to the tree as an expanded node.
+\item Set its $N(s)=0$ and every $N(s,a)=Q(s,a)=0$.
+\item Evaluate its continuation by a rollout (page 4).
+\end{enumerate}
+If terminal or at the cutoff, return zero continuation instead.
+Initialize the root once by the same statistics rule before starting search.
+Expansion does not enumerate all possible outcomes of an action.
+
+\sheet{MCTS ALGORITHMS \quad / \quad 6 MINUTES}{4. Rollout and backpropagation}{Lecture 12, printed slides 48--49}
+\subhead{Algorithm: Rollout($s,d$)}
+\begin{enumerate}
+\item If $s$ is terminal or $d=0$, return $0$.
+\item Choose an applicable action uniformly at random.
+\item Sample $(s',r)\sim\Sim(s,a)$.
+\item Return
+\end{enumerate}
+\[
+\Rollout(s,d)=r+\gamma\Rollout(s',d-1).
+\]
+This is a sample of discounted return under the default policy. It is
+cheap to obtain, but can be noisy. It supplies the leaf's continuation
+value; it does not solve the leaf's optimal-control problem.
+
+\subhead{Algorithm: Backpropagation(path, $G$)}
+Start with $G$ equal to the rollout return at the leaf. Traverse the recorded
+tree transitions $(n,a,r)$ in reverse order. At each predecessor with state $s$:
+\begin{enumerate}
+\item Convert continuation into return from this predecessor:
+\[
+G\leftarrow r+\gamma G.
+\]
+\item Increment both visit counts:
+\[
+N(s)\leftarrow N(s)+1,\qquad N(s,a)\leftarrow N(s,a)+1.
+\]
+\item Update the action's running average:
+\[
+\boxed{Q(s,a)\leftarrow Q(s,a)+\frac{G-Q(s,a)}{N(s,a)}.}
+\]
+\end{enumerate}
+The denominator uses the \textbf{incremented} count. Each predecessor
+gets the return measured from its own position. Update the recorded tree
+path; the rollout supplies its continuation without expanding every rollout state.
+
+\subhead{A tiny average calculation}
+For one action, start with count zero. A sampled return $10$ gives
+$N=1$, $Q=10$. A second return $-10$ gives
+\[
+N=2,\qquad Q=10+\frac{-10-10}{2}=0.
+\]
+These are noisy samples, not proof that the action's true value is zero.
+A depth cutoff with zero continuation approximates the infinite-horizon
+problem. Neither a large rollout return nor a short search guarantees optimality.
+
+\sheet{WORKED EXAMPLE \quad / \quad 4 MINUTES}{5. One complete MCTS simulation}{Lecture 12, printed slide 47; rollout and updates: TA extension}
+Use Ronen's current search tree. We follow \emph{one more simulation}; the
+numbers shown are statistics from previous simulations.
+\begin{center}
+\includegraphics[width=0.88\linewidth]{mcts_example_slide47.png}
+\end{center}
+\begin{enumerate}
+\item \textbf{Selection.} At $s_0$, choose $a_1$: its UCB $1.01$ is largest.
+Nature samples $s_1$. There, choose $b_1$: $1.17>1.02$.
+We choose actions; the simulator supplies outcomes.
+\item \textbf{Expansion.} The dashed circle is a new node. Add it to the tree
+and initialize its counts and action-value estimates to zero.
+\item \textbf{Rollout.} From that node, follow the default policy to a terminal.
+Suppose this particular rollout returns $1$.
+\item \textbf{Backpropagation.} Pass this sample back along the selected path.
+Increase its visit counts and update the selected actions' averages.
+\end{enumerate}
+{\small\textbf{TA assumptions for this sample:} $\gamma=1$, zero rewards on
+the selected tree transitions, and a terminating rollout with return $1$.
+Thus both selected actions receive sampled return $1$. These assumptions
+extend the lecture's selection example; they are not additional slide data.\par}
+\begin{center}\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lcc@{}}\toprule
+Quantity & Before & After this simulation\\\midrule
+Visits at $s_0$ / at $s_1$ & $10\;/\;3$ & $11\;/\;4$\\
+$a_1$: visits / mean & $6\;/\;0.70$ & $7\;/\;0.74$\\
+$b_1$: visits / mean & $2\;/\;0.80$ & $3\;/\;0.87$\\\bottomrule
+\end{tabular}
+\end{center}
+Other branches keep their statistics. Repeat while budget remains; if we
+stop now, the most-visited root action is still $a_1$.
+
+\sheet{COMPARISON \quad / \quad 1 MINUTE}{6. Where does the work go?}{Lecture 12, printed slides 40--44; Lecture 11, slides 25--27}
+\begin{center}\small
+\renewcommand{\arraystretch}{1.17}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{18mm}>{\raggedright\arraybackslash}p{39mm}>{\raggedright\arraybackslash}p{64mm}>{\raggedright\arraybackslash}p{30mm}@{}}
+\toprule
+Method & Main computation & Backup / evaluation & Needs\\\midrule
+VI & All states per sweep & Full Bellman optimality expectations & Model\\
+MPI & $m$ evaluation sweeps per round & Greedy improvement, then partial expectation evaluation & Model\\
+RTDP & Greedy trials from $s_0$ & Full optimality expectations at visited states & Model for backups and sampling\\
+MCTS / UCT & Selected search branches & Sample returns and running averages & Generative simulator\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}

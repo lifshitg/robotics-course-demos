@@ -1,0 +1,55 @@
+{
+  "source_filename": "12-SearchInMDPs.pdf",
+  "source_sha256": "8013d8ab55c91ee08bad876bf026e08f2719e1232f88eaafe4228facac8ca617",
+  "render_dpi": 300,
+  "crops": [
+    {
+      "file": "rtdp_slide07.png",
+      "printed_slide": 7,
+      "physical_pdf_page": 7,
+      "normalized_bounds": [
+        0.06,
+        0.13,
+        0.943,
+        0.666
+      ],
+      "pixels": [
+        1336,
+        609
+      ],
+      "sha256": "c8effa5214289b37a6c474c6fb7c0956a4a4d448790a1cf58316c2d6020dbb9a"
+    },
+    {
+      "file": "mcts_slide45.png",
+      "printed_slide": 45,
+      "physical_pdf_page": 47,
+      "normalized_bounds": [
+        0.15,
+        0.17,
+        0.865,
+        0.646
+      ],
+      "pixels": [
+        1082,
+        541
+      ],
+      "sha256": "e1d2e8bdfde8a85762fa89ea288df6b9c23a182b44d9abca55a7cfd9d06eb819"
+    },
+    {
+      "file": "mcts_example_slide47.png",
+      "printed_slide": 47,
+      "physical_pdf_page": 49,
+      "normalized_bounds": [
+        0.06,
+        0.16,
+        0.95,
+        0.815
+      ],
+      "pixels": [
+        1347,
+        744
+      ],
+      "sha256": "27aa3ba940f19b299525b8cecb05d0f829b71662b8fa25554c57c3d7455b4584"
+    }
+  ]
+}
