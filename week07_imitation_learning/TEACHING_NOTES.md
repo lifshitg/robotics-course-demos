@@ -1,112 +1,213 @@
-# Week 7 — Imitation Learning in MuJoCo
+# Week 7 — MuJoCo and Imitation Learning
 
-## Goal
+Use the updated **29-slide deck, with every slide visible**. There are no optional slides.
+The 45-minute session follows Ronen I. Brafman's supplied
+`13-ImitationLearning.pdf`, **Lecture 13: Imitation Learning**, with the five
+sections requested by the instructor. All 34 source slides were read.
+The original **Three IL Threads** graph from lecture slide 7 appears on deck
+slide 9. The demo remains the existing behavior-cloning reaching example.
 
-- Trace expert → demonstrations → supervised training → learned policy.
-- Identify continuous observations and actions in a running MuJoCo task.
-- Explain why action prediction accuracy and closed-loop success are different measurements.
-- Watch the expert and learner on the same unseen initial conditions.
+## Learning goals
 
-## Context / Recap
+- Explain how a simulator and a policy play different roles.
+- Distinguish action matching, reward inference and occupancy matching.
+- Identify BC's covariate shift, multimodality and causal-confusion failures.
+- Explain what DAgger adds and what interactive expert access costs.
+- Explain reward ambiguity, MaxEnt feature matching and GAIL's training signal.
+- Separate held-out action error from independent closed-loop performance.
 
-Week 6 computed policies from a known MDP. This week we learn an observation-to-action mapping from expert examples. MuJoCo supplies dynamics, the expert supplies labels, and behavior cloning fits the policy.
+## Sequence and timing
 
-Follow [TA_plan.md](../TA_plan.md), Session 7. Source: professor's `Class9-ImitationLearning.pdf`, originally `/home/gilad/Downloads/Class9-ImitationLearning.pdf`. Use printed slide numbers: motivation/setup 3–6, behavior cloning 8–11, DAgger 13–15. The PDF is referenced, not copied; classroom prompts are source material.
+| Deck slides | Topic | Lecture slides | Minutes |
+|---|---|---|---:|
+| 1–2 | Title and MuJoCo divider | — | 0 |
+| 3–6 | MuJoCo: loop, simulation, Gazebo, GPU roles | — | 5 |
+| 7 | Imitation-learning divider | 2 | 0 |
+| 8–9 | Motivation/setup and original Three IL Threads graph | 4–8 | 3 |
+| 10–14 | Behavior cloning and three failure modes | 10–16 | 8 |
+| 15–17 | Interactive IL / DAgger | 18–22 | 5 |
+| 18–22 | IRL and MaxEnt IRL | 25–30 | 6 |
+| 23–25 | GAIL | 32–34 | 4 |
+| 26 | Method/resource comparison | 8 | 1 |
+| 27–28 | Existing BC demo | Local demo | 8 |
+| 29 | Recap and questions | All sections | 5 |
+| | **Total** | | **45** |
 
-MuJoCo is a physics simulator with models, state, actuators, and a viewer. In our loop Python observes the simulated state, chooses forces, writes actuator commands, and advances physics. Students saw a similar command-to-simulation relationship in Gazebo; no ROS bridge is needed here.
+## Teaching guidance
 
-## Core Explanation
+### MuJoCo: five minutes
 
-### The task and the expert
+MuJoCo is a physics simulator, not a learning algorithm. Trace observation →
+controller → forces → physics → observation. Contrast its compact control
+workflow with Gazebo's ROS/system/sensor workflow without claiming universal
+speed or fidelity advantages.
 
-A 1 kg body has two perpendicular slide joints; it moves in x/y at fixed height. Gravity is disabled and the robot does not contact the ground. The orange marker is a target. This is a simple reaching system, not an arm or grasping task.
+Separate GPU rendering, policy training and physics stepping. The unchanged demo
+uses standard CPU MuJoCo stepping and NumPy fitting. Accelerator implementation
+implementation details stay outside the lesson; there is no installation/API tutorial.
 
-- Observation: `[target_x − x, target_y − y, velocity_x, velocity_y]`.
-- Action: two forces in newtons, each clipped to ±10.
-- Expert: `force = 4 × position_error − 3 × velocity`.
-- The position term pulls toward the target; the velocity term brakes motion.
-- Physics advances every 0.01 s; actions are recomputed every 0.02 s and held for two physics steps.
-- Episodes last 5 s. At control samples throughout the final 0.5 s, distance must remain below 0.03 m and speed below 0.05 m/s.
+### Motivation and the three threads
 
-Ask: “Who is the expert?” **Our scripted feedback controller.** An expert need not be human or a pretrained neural network. We already know a controller for this intentionally easy task; the point is to reveal the imitation pipeline.
+Assume an MDP, expert demonstrations and an unobserved reward. The learner seeks
+expert-like behavior. A useful expert can be a person, controller or planner.
 
-### Dataset and supervised learning
+On **slide 9**, trace the professor's original graph: BC and DAgger use action
+labels, GAIL matches visitation, and IRL/MaxEnt infer a reward explanation.
+Distinguish these **three objectives** from the lecture's **five sections**.
+Ask: “What resources do we actually have: recordings, a queryable expert, or a
+simulator?” Return to that question in the comparison table.
 
-Collect 100 expert episodes with seed 7. Each contributes 250 observation/action pairs, recorded before each action: 25,000 rows. Initial and target xy coordinates are independently drawn from [−0.6,0.6] m with distance at least 0.2 m; initial velocities from [−0.2,0.2] m/s.
+### BC: explain the loss and the three failures
 
-An illustrative row: observation `[0.3, −0.2, 0.1, 0]` → expert force `[0.9, −0.8]` N. Check the arithmetic together.
+Fit expert state–action pairs by likelihood or, for an appropriate continuous
+predictor, squared error. Our affine demo uses least squares. Offline means that
+fitting needs only the collected dataset; collection and evaluation are separate.
 
-Fit `a_hat = W o + b` by least squares, minimizing mean squared action error. Training receives only observations and recorded actions, not the expert gains. Clip predicted forces to the same actuator limits. There is no reward optimization in this training step.
+- **Covariate shift:** actions change future inputs. The conceptual path diagram
+  is not an observed failure of this demo. The worst-case `O(εT²)` analysis uses
+  expert-state disagreement and bounded per-step costs, not action MSE.
+- **Multimodality:** left/right obstacle avoidance can both work while their mean
+  collides. A single Gaussian is not a general remedy for separated modes;
+  represent multiple modes and maintain coherent behavior over time.
+- **Causal confusion:** pedestrian → braking → dashboard indicator. An indicator
+  can predict expert actions without being the right cause of a new decision.
 
-Use complete episodes 0–79 for training and 80–99 for validation. Randomly mixing adjacent frames would make the split less informative because neighboring observations are strongly correlated. Evaluate task success on 20 fresh episodes using seed 42.
+BC remains a strong baseline. Mention label-preserving augmentation, recovery
+data, uncertainty/fallbacks and rollout evaluation as mitigations, not guarantees.
 
-### What students should observe
+### DAgger: corrective labels on learner states
 
-The expert mapping is linear over the sampled range, and our affine policy can represent it. Expect near-zero validation MSE and almost overlapping expert/learner trajectories. The recovered weights are approximately:
+Follow lecture slide 19's loop: roll out → query the expert → aggregate → retrain.
+Explain the decreasing expert/learner mixture from lecture slide 20. A label is
+the expert action for a visited state, not necessarily the action executed there.
 
-```text
-W = [[4, 0, -3, 0],
-     [0, 4, 0, -3]],  b = [0, 0]
-```
+The informal `J(π̂) ≤ J(π_E) + uTε_N + O(1)` guarantee assumes suitable no-regret
+learning and the reduction conditions. It concerns an appropriate/best iterate,
+not automatically the final model. The losses in BC and DAgger use different
+state distributions, and linear horizon dependence assumes bounded `u`.
+Do not claim finite data eliminates every unfamiliar state or that arbitrary
+Follow-the-Leader training is always no-regret.
 
-These are learned from labels, not assigned. At every rollout step, the learner recomputes actions from its own current observation. It neither replays a trajectory nor calls the expert. A zero-force baseline makes the comparison interpretable; its initial velocity can still cause drift.
+Expert availability, labeling effort and risky learner rollouts are the costs.
+Human interventions or selective queries can reduce the burden. DAgger is
+explained here but not implemented in the demo.
 
-### Limits and lecture connections
+### IRL and MaxEnt IRL
 
-- Low held-out action error does not guarantee success after the learner changes which states it visits.
-- Small action errors can take the learner outside the expert-data distribution and compound (slide 10). This well-specified linear example is not designed to fail.
-- DAgger collects learner-visited states, asks the expert for actions there, aggregates labels, and retrains (13–15). Explain only; do not implement it this week.
-- IRL infers rewards explaining demonstrations; GAIL seeks matching state/action distributions using a discriminator. Name them as alternatives without deriving them.
-- Strong results here do not establish robustness to changed dynamics or difficult tasks.
+IRL infers a reward explanation and then uses planning/RL to obtain a policy.
+Rewards may transfer if features and task intent remain meaningful; transfer is
+not automatic. Zero reward, positive scaling and potential shaping illustrate
+non-uniqueness. Shaping invariance requires appropriate discount/boundary
+conditions, including treatment of terminal potentials.
 
-## Live Demo
+Teach MaxEnt in **three one-minute slides**, following the professor's sequence:
 
-Follow the [runbook](demo/README.md). Prepare dependencies and artifacts beforehand.
+- **Slide 20 — data and notation (lecture 27):** given `N` expert trajectories,
+  choose state–action features `φ(s,a)`, such as obstacle distance and speed.
+  Define `Φ(τ)` as the discounted feature total of one trajectory and `μ̂_E` as
+  the average of these totals over the demonstrations. The unknown is `p(τ)`,
+  a distribution over feasible trajectories. We want its expected feature
+  totals to match the expert average.
+- **Slide 21 — the problem (lecture 28):** maximize
+  `H(p) = −Στ p(τ) log p(τ)` subject to `E_p[Φ(τ)] = μ̂_E`,
+  `Στ p(τ) = 1`, and `p(τ) ≥ 0`. Explain the feature-matching constraint and
+  the valid-probability constraints separately. Entropy selects the least
+  committed matching distribution: favor trajectories only as required by
+  the observed feature totals. Assume **deterministic dynamics**, as in the
+  professor's setup.
+- **Slide 22 — solution and reward (lecture 29–30):** explicitly say the
+  constrained problem is **solved using Lagrange multipliers**, then state
+  the result without writing a Lagrangian, derivatives, or solution steps.
+  Show `p_w(τ) = exp(wᵀΦ(τ))/Z(w)`; `Z(w)` sums the numerator over feasible
+  trajectories to normalize probabilities. Interpret the feature-constraint
+  multipliers `w` as reward weights in `R_w(s,a) = wᵀφ(s,a)`.
+  Then `wᵀΦ(τ)` is discounted return, so higher-return trajectories are more
+  likely, not mandatory. These weights need not be unique.
 
-1. **4 min:** watch expert; identify robot, target, camera, pause, and reset. Explain force versus position commands.
-2. **4 min:** collect demonstrations; inspect the 25,000-row dataset and one observation/action pair.
-3. **3 min:** train; show validation MSE and fitted W/b. Ask where those coefficients came from.
-4. **5 min:** watch learner on the same episode; evaluate all 20 cases and compare expert/learner/zero plots.
-5. **2 min:** ask whether low MSE alone proves successful control; show the separate rollout metrics.
+### GAIL and comparison
 
-Expected measured result: expert 20/20, learner 20/20, zero 0/20; mean expert/learner final distance about 0.000425 m. Use the saved figure if the viewer cannot open. The current development desktop has a graphics-backend limitation; rehearse GUI operation on the classroom machine.
+Occupancy is an expected discounted state–action visit count. Within the same
+MDP, matching occupancy matches return under every bounded state–action reward.
+Actual training approximates this from samples.
 
-## Timing
+Use **one minute for occupancy (slide 23), one minute for the learners (slide 24),
+and two minutes for the objective/workflow (slide 25)**.
 
-| Part | Minutes |
-|---|---:|
-| Recap: policies and learning from demonstrations | 5 |
-| MuJoCo introduction and continuous observations/actions | 7 |
-| Behavior cloning: expert data and supervised learning | 10 |
-| Watch expert, collect, train, and compare | 18 |
-| Distribution shift, DAgger intuition, and recap | 5 |
-| **Total** | **45** |
+Slide 24 introduces the two trained models in separate panels:
 
-## Common Questions / Problems
+- **Discriminator D:** receives expert and current-learner state–action pairs,
+  learns expert = 1 and learner = 0, and predicts expert probability.
+  **Update D while keeping the policy fixed.**
+- **Policy π:** produces actions/rollouts and learns to receive higher rewards
+  for expert-like behavior. Its entropy bonus encourages stochasticity and
+  exploration. **Update π while keeping D fixed.**
 
-- **Is the expert inside MuJoCo?** No. Python computes expert forces; MuJoCo computes resulting motion.
-- **Why learn if we have a controller?** This transparent example teaches the method; real experts may be humans or expensive planners.
-- **Is this copying the gains?** No. The learner estimates coefficients from observed inputs/labels.
-- **Does BC require a neural network?** No. Supervised regression is enough for this mapping.
-- **Are we training with rewards?** No; the loss compares predicted actions with expert labels.
-- **Why include velocity?** The expert's braking action depends on velocity, so position error alone is insufficient.
-- **Why does the baseline move?** Initial velocity may be nonzero even with zero force.
-- **Will DAgger always fix failures?** It improves data coverage through expert feedback; do not promise universal success.
-- **Missing policy file:** run collect and train, or the all command.
+Slide 25 shows the professor's full minimax objective plainly across two lines,
+including `−λH(π)`, with no color-coded terms or term annotations. D maximizes
+the classification terms. With D fixed, the expert expectation is constant
+with respect to π; minimizing the learner expectation corresponds to maximizing
+the learned reward `r_D = −log(1−D)`. Minimizing the negative entropy term
+encourages higher policy entropy; λ controls the bonus strength. Explain entropy
+in words only, without adding a separate definition equation or numerical example.
+The expectations use expert/learner state–action distributions; the professor's
+`d_π = (1−γ)ρ_π` normalizes discounted occupancy for γ < 1.
 
-## Homework Connection
+Trace the compact workflow: collect current-policy rollouts → train D using
+learner pairs plus stored expert demonstrations (π fixed) → improve π using
+reward plus entropy (D fixed) → repeat with fresh learner rollouts. There is
+no separate environment box.
 
-HW4 uses continuous control in MuJoCo. This session prepares model/state/action understanding, rollout evaluation, and reproducible comparisons. This custom task is not the HW4 environment; PPO/SAC and reward-based training come later. There is no extra Week 7 homework requirement in the course plan.
+The expert supplies stored demonstrations, not fresh action labels as in DAgger.
+The reward changes during training; GAIL learns a policy rather than recovering
+a fixed transferable task reward.
 
-## Preparation Checklist
+On slide 26 use one minute to compare policy/reward output, expert queries and environment needs.
+“No interaction” for BC refers to fitting, not evaluation. IRL may use a model
+instead of sampled interaction. All methods can be assessed in rollouts.
 
-- [ ] Review professor slides 3–6, 8–11, 13–15.
-- [ ] Install the pinned MuJoCo dependency in an isolated environment.
-- [ ] Rehearse expert playback and camera controls on the classroom desktop.
-- [ ] Run all; verify 100 episodes, 80/20 split, and 20 fresh evaluation cases.
-- [ ] Confirm the learner reaches at least 19/20 targets and never queries the expert.
-- [ ] Test pause/resume, restart, next episode, and close; note GUI limitations.
-- [ ] Keep saved comparison figure and expected console output ready.
-- [ ] Rehearse the 18-minute demonstration and final distribution-shift explanation.
+## Eight-minute classroom demo
 
-Implementation reference: [official MuJoCo Python bindings and viewer](https://mujoco.readthedocs.io/en/latest/python.html).
+Follow the unchanged [runbook](demo/README.md); prepare artifacts before class.
+
+1. **2 minutes — expert (slide 27):** show one expert rollout, identify body and
+   target, and distinguish observations from force commands.
+2. **2 minutes — data/fitting (slide 28):** inspect a recorded pair, show collection
+   and training commands, held-out MSE and learned weights. Use prepared outputs
+   if a live command would delay the lesson.
+3. **4 minutes — learner/comparison (slide 28):** show the independent learner on
+   the same test start, compare all controllers, then distinguish action MSE and
+   task success. The saved figure is the viewer fallback.
+
+The 1 kg body moves in x/y using two slide joints, with gravity disabled and no
+ground-contact motion. Observation is `[target_x−x, target_y−y, velocity_x,
+velocity_y]`; actions are two forces clipped to ±10 N. The expert applies
+`4 × position_error − 3 × velocity`. For example,
+`[0.3, −0.2, 0.1, 0] → [0.9, −0.8]` N. Physics is 100 Hz; control is 50 Hz.
+
+Collect 100 five-second episodes/25,000 pairs (seed 7), split by whole episodes:
+80 training and 20 validation. Fit an affine policy from labels without providing
+expert gains. Test expert/learner/zero on 20 fresh shared seed-42 cases. The learner
+acts from its current observations without querying the expert or replaying actions.
+
+Success requires distance <0.03 m and speed <0.05 m/s at all 26 control samples
+from 4.50 to 5.00 s. Historical documented results are expert 20/20, learner 20/20,
+zero 0/20; these are **not newly measured by rebuilding the presentation**.
+This favorable affine example is not a demonstration of general robustness or
+of DAgger, IRL or GAIL. Development GUI issues remain documented in the runbook.
+
+## Preparation and recap
+
+- Read lecture slides 4–8, 10–22 and 25–34; rehearse the graph on deck slide 9.
+- Review the equation assumptions above and the complete per-slide speaker notes.
+- Prepare the existing collect/train/evaluate artifacts in a separate output
+  directory using the runbook's `--output` option consistently.
+- Rehearse the viewer and eight-minute sequence on the classroom OpenGL desktop.
+- Keep the saved comparison image and console trace available.
+- Ask why BC can validate well yet fail, what DAgger labels, why IRL rewards are
+  ambiguous, and how GAIL obtains its reward.
+
+HW4 later uses a separate MuJoCo continuous-control task. This session supports
+state/action understanding and evaluation; it adds no homework requirements.
+
+See [slide sources and rebuild instructions](slides/README.md) and the generated
+[presentation plan](PRESENTATION_PLAN.md) for exact slide notes and references.

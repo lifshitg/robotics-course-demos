@@ -1,13 +1,21 @@
 ﻿{
-    "slideCount":  25,
-    "notesCount":  25,
-    "hiddenCount":  4,
-    "pdfPages":  25,
+    "slideCount":  29,
+    "visibleCount":  29,
+    "notesCount":  29,
+    "hiddenCount":  0,
+    "pdfPages":  29,
     "orderedTitlesMatch":  true,
     "notesTimingsMatch":  true,
+    "notesContentMatch":  true,
     "notesSourcesMatch":  true,
     "timingVerified":  true,
     "protectedHashesMatch":  true,
+    "protectedDemoFiles":  10,
+    "lectureGraphSlide":  9,
+    "lectureGraphSourcePage":  7,
+    "embeddedGraphChecksumMatches":  true,
     "contactSheets":  5,
-    "previewCount":  25
+    "previewCount":  29,
+    "sourceChecks":  19,
+    "contentChecks":  25
 }

@@ -1,0 +1,27 @@
+{
+  "source_filename": "13-ImitationLearning.pdf",
+  "source_sha256": "bf479b2986477cdff31121ffa784aea67c994cb5ee1544660494ceeab499422e",
+  "author": "Ronen I. Brafman",
+  "lecture": "Lecture 13: Imitation Learning",
+  "page": 7,
+  "title": "Three IL Threads",
+  "page_rect_points": [
+    0.0,
+    0.0,
+    362.8349914550781,
+    272.1260070800781
+  ],
+  "clip_rect_points": [
+    28.0,
+    65.0,
+    338.0,
+    197.0
+  ],
+  "dpi": 400,
+  "pixels": [
+    1723,
+    734
+  ],
+  "image_sha256": "14406b08b815a2a87bfdf64b651639bc387d42153a4eb564a1851d3cf2a3913b",
+  "description": "Original PDF content; title/footer cropped; graph labels, arrows and annotations unchanged."
+}

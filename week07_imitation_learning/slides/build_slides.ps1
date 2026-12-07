@@ -5,7 +5,6 @@ $planPath = Join-Path $root 'PRESENTATION_PLAN.md'
 $pptxPath = Join-Path $root ($OutputBaseName+'.pptx')
 $pdfPath = Join-Path $root ($OutputBaseName+'.pdf')
 $previewPath = Join-Path $PSScriptRoot 'preview'
-$plan = Get-Content -LiteralPath $planPath -Raw -Encoding UTF8
 . (Join-Path $PSScriptRoot 'content.ps1')
 $baseline = Get-Content (Join-Path $PSScriptRoot 'protected_files.json') -Raw | ConvertFrom-Json
 $protectedPaths = @($baseline.PSObject.Properties.Name)
@@ -56,24 +55,14 @@ function Tag([double]$x,[double]$y,[double]$w,[string]$text,[int]$fill=$C.paleBl
   Box $x $y $w 42 $fill
   Text ($x+12) ($y+7) ($w-24) 30 $text 24 $color $true
 }
-function NoteText([string]$s) {
-  $s=[regex]::Replace($s,'\[([^\]]+)\]\(([^)]+)\)','$1: $2')
-  $s=$s -replace '\*\*','' -replace '`','' -replace '(?m)^#{1,6}\s*',''
-  return $s.Trim()
-}
-function Section([string]$pattern) {
-  $m=[regex]::Match($plan,$pattern,[System.Text.RegularExpressions.RegexOptions]::Singleline)
-  if (-not $m.Success) { throw "Missing presentation-plan section: $pattern" }
-  return (NoteText $m.Groups[1].Value)
-}
-function NewSlide([string]$title,[string]$subtitle,[double]$minutes,[string]$notes,[bool]$backup=$false) {
+function NewSlide([string]$title,[string]$subtitle,[double]$minutes,[string]$notes,[bool]$backup=$false,[string]$section='',[bool]$compact=$false) {
   $script:slide=$presentation.Slides.Add($presentation.Slides.Count+1,12)
   $script:slide.FollowMasterBackground=0
   $script:slide.Background.Fill.Solid()
   $script:slide.Background.Fill.ForeColor.RGB=$C.bg
   Text 54 26 852 24 $(if ($backup) {'OPTIONAL / DEEPER DISCUSSION'} elseif($script:currentPart -eq 1){'WEEK 07 / MUJOCO & IMITATION LEARNING'} elseif($script:currentPart -eq 2){'WEEK 07 / MUJOCO & IMITATION LEARNING'} else {'WEEK 07 / MUJOCO & IMITATION LEARNING'}) 16 $C.teal $true
-  Text 54 64 852 60 $title 40 $C.ink $true
-  if ($subtitle) { Text 54 124 852 64 $subtitle 26 $C.muted }
+  if($compact){Text 54 58 852 48 $title 36 $C.ink $true; if($section -eq 'gail'){Text 54 112 852 40 $subtitle 24 $C.muted}}
+  else {Text 54 64 852 60 $title 40 $C.ink $true; if ($subtitle) { Text 54 124 852 64 $subtitle 26 $C.muted }}
   Line 54 494 906 494 $C.line
   Text 54 504 660 24 'Robotics & Autonomous Systems · Simulation & robot learning' 16 $C.muted
   Text 836 504 70 24 ('{0:00}' -f $script:slide.SlideIndex) 16 $C.muted $false 3
@@ -81,7 +70,7 @@ function NewSlide([string]$title,[string]$subtitle,[double]$minutes,[string]$not
   $noteBody.Text=$notes
   $noteBody.Font.Name='Aptos'; $noteBody.Font.Size=12
   $script:slide.SlideShowTransition.AdvanceOnTime=0
-  $script:slides.Add([pscustomobject]@{number=$script:slide.SlideIndex; title=$title; minutes=$minutes; backup=$backup})
+  $script:slides.Add([pscustomobject]@{number=$script:slide.SlideIndex; title=$title; section=$section; minutes=$minutes; backup=$backup})
 }
 function Formula([double]$x,[double]$y,[double]$w,[double]$h,[string]$value,[double]$size=32,[int]$color=$C.ink,[int]$align=1) {
   # Editable text with true superscript/subscript offsets, never a raster equation.
@@ -102,6 +91,23 @@ function Matrix([double]$x,[double]$y,[double]$w,[double]$h,[object[]]$rows,[dou
   $columns=$rows[0].Count; $rh=$h/$rows.Count; $cw=($w-22)/$columns
   foreach($bx in @($x,($x+$w))){Line $bx $y $bx ($y+$h) $color; $dx=$(if($bx -eq $x){8}else{-8}); Line $bx $y ($bx+$dx) $y $color; Line $bx ($y+$h) ($bx+$dx) ($y+$h) $color}
   for($r=0;$r -lt $rows.Count;$r++){for($col=0;$col -lt $columns;$col++){Formula ($x+11+$col*$cw) ($y+$r*$rh+4) $cw ($rh-4) ([string]$rows[$r][$col]) $size $color 2}}
+}
+function MathRuns([double]$x,[double]$y,[double]$w,[double]$h,[object[]]$runs,[double]$size=30) {
+  # Native editable math runs support the nested expectation subscripts in GAIL.
+  # Every run uses the same ink color; no term annotations or color coding.
+  $plain=($runs | ForEach-Object {[string]$_[0]}) -join ''
+  Text $x $y $w $h $plain $size $C.ink $false 1 'Cambria Math'
+  $mathShape=$script:slide.Shapes.Item($script:slide.Shapes.Count)
+  $mathCursor=1
+  foreach($mathRun in $runs){
+    $mathText=[string]$mathRun[0]
+    if($mathText.Length){
+      $mathFont=$mathShape.TextFrame.TextRange.Characters($mathCursor,$mathText.Length).Font
+      $mathFont.Size=$size*[double]$mathRun[1]
+      $mathFont.BaselineOffset=[double]$mathRun[2]
+      $mathCursor+=$mathText.Length
+    }
+  }
 }
 function Card([double]$x,[double]$y,[double]$w,[double]$h,[string]$label,[string]$body,[int]$fill=$C.paleBlue,[int]$color=$C.blue){
  Box $x $y $w $h $fill; Text ($x+18) ($y+15) ($w-36) 42 $label 28 $color $true; Text ($x+18) ($y+64) ($w-36) ($h-68) $body 24

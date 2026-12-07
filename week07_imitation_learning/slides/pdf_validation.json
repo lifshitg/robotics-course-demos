@@ -1,0 +1,37 @@
+{
+  "reader": "PyMuPDF",
+  "pdfPages": 29,
+  "allPageTitlesMatch": true,
+  "allPagesWidescreen": true,
+  "optionalSlidesRemoved": true,
+  "hiddenSlides": 0,
+  "originalGraphPresentOnPage9": true,
+  "graphPixelDimensions": [
+    1723,
+    734
+  ],
+  "pdfSha256": "a7e35ade2ff2430ed20dd55f3c9816be56f235cd65d8b802a839b3e50409b002",
+  "maxentSlides": [
+    20,
+    21,
+    22
+  ],
+  "maxentDataAndUnknownDefined": true,
+  "maxentObjectiveAndConstraintsShown": true,
+  "lagrangeMultipliersMentionedWithoutDerivation": true,
+  "gailOccupancySlide": 23,
+  "gailLearnerSlide": 24,
+  "gailObjectiveAndWorkflowSlide": 25,
+  "gailEntropyTermPresent": true,
+  "noSeparateEntropyDefinition": true,
+  "noNumericalGailExample": true,
+  "noSeparateEnvironmentBox": true,
+  "fixedModelLabelsVerified": true,
+  "gailExpertLabel": 1,
+  "gailLearnerLabel": 0,
+  "pdfEquationPreviewsRendered": true,
+  "gailSlidesUseEditableNativeShapes": true,
+  "completeMinimaxObjectiveVerified": true,
+  "objectiveUsesUniformInkColor": true,
+  "figureSourcePdfChecksumMatches": true
+}

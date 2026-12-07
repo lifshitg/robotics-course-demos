@@ -34,9 +34,20 @@ AssertNear 'Episode duration' (250*.02) 5
 AssertNear 'Control frequency' (1/.02) 50
 AssertNear 'Physics frequency' (1/.01) 100
 AssertNear 'Last sample window includes 26 points' ((5-4.5)/.02+1) 26
-$daggerIndex=-1;$irlIndex=-1
-for($i=0;$i -lt $lesson.Count;$i++){if($lesson[$i].kind -eq 'dagger'){$daggerIndex=$i};if($lesson[$i].title -eq 'Other approaches: IRL and GAIL'){$irlIndex=$i}}
-if($irlIndex -ne $daggerIndex+1){throw 'IRL/GAIL must immediately follow DAgger'}
-$contentChecks.Add('IRL/GAIL immediately follows DAgger')
-if($lesson.Count -ne 25 -or @($lesson | Where-Object {$_.backup}).Count -ne 4){throw 'Slide/backup count differs'}
-$contentChecks.Add('25 slides; four hidden backups')
+if($lesson.Count -ne 29 -or @($lesson | Where-Object {$_.backup -or $_.section -eq 'backup'}).Count){throw 'Expected 29 visible slides with no optional backups'}
+$contentChecks.Add('29 visible slides; no optional or hidden slides')
+$expectedSections=[ordered]@{mujoco=5;setup=3;bc=8;dagger=5;irl=6;gail=4;comparison=1;demo=8;recap=5}
+foreach($section in $expectedSections.Keys){
+ AssertNear ("Timing: "+$section) (($lesson | Where-Object {$_.section -eq $section} | Measure-Object minutes -Sum).Sum) $expectedSections[$section]
+}
+AssertNear 'Total timing' (($lesson | Measure-Object minutes -Sum).Sum) 45
+$teachingOrder=@($lesson | Where-Object {$_.section -in @('setup','bc','dagger','irl','gail','comparison')} | Select-Object -ExpandProperty section -Unique)
+if(($teachingOrder -join ',') -ne 'setup,bc,dagger,irl,gail,comparison'){throw 'Lecture section order differs'}
+$contentChecks.Add('Motivation → BC → DAgger → IRL → GAIL → comparison')
+if($lesson[8].kind -ne 'threads' -or $lesson[8].title -ne 'Three IL Threads'){throw 'Original graph must be slide 9'}
+$graphMetadata=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'assets/three_il_threads_source.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if($graphMetadata.page -ne 7 -or $graphMetadata.source_filename -ne '13-ImitationLearning.pdf'){throw 'Lecture figure provenance differs'}
+if((Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'assets/three_il_threads.png')).Hash.ToLowerInvariant() -ne $graphMetadata.image_sha256){throw 'Lecture graph checksum differs'}
+$contentChecks.Add('Original lecture-slide-7 graph checksum/provenance; placed on slide 9')
+if(@($protectedPaths).Count -ne 10 -or @($protectedPaths | Where-Object {$_ -notlike 'demo/*'}).Count){throw 'Protect exactly the ten original demo files'}
+$contentChecks.Add('Protection manifest contains only the ten unchanged demo files')

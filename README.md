@@ -40,6 +40,11 @@ Week 5 uses the revised deck: 23 visible slides, no hidden slides, with
 15 minutes PDDL, 15 minutes TAMP, 10 minutes demo, and 5 minutes recap. Its PDF
 includes all 23 pages. The delivery demo is unchanged.
 
+Week 7 follows the professor's Lecture 13, including the original Three IL Threads
+graph on slide 9. Its 29 visible slides cover five minutes
+MuJoCo, 27 minutes imitation learning, eight minutes demo and five minutes recap.
+The matching PDF has 29 pages. There are no optional slides; the BC demo is unchanged.
+
 Week 6 uses a 14-page worked theory handout based on the professor's Lectures 10
 and 11: 40 minutes of board work plus five minutes for questions or optional
 primal/dual LP intuition. The original slideshow, demo, teaching notes, and
