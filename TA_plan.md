@@ -10,7 +10,7 @@ The sessions are structured to progressively bridge theoretical concepts with pr
 * **Session 5 (Classical Planning & TAMP):** Writing symbolic domains/problems and linking discrete high-level actions back to geometric feasibility.
 * **Session 6 (MDPs):** Formulating Markov Decision Processes, state transitions, and dynamic programming algorithms (Value/Policy Iteration).
 * **Session 7 (Imitation Learning & MuJoCo):** Introduction to the MuJoCo simulator, defining continuous state/action spaces, and basic Behavior Cloning.
-* **Session 8 (Q-Learning / Value-Based RL):** RL loop, returns, action values, exploration versus exploitation, and Q-learning with a small Gridworld demo.
+* **Session 8 (Model-Free Prediction and Control):** Compact worked PDF covering statistical estimation, MC/TD prediction, multi-step returns and traces, MC control, SARSA, off-policy learning and Q-learning, ending with a comparison table. The Gridworld demo is optional practice outside the 45-minute reinforcement session.
 * **Session 9 (Policy Gradients / Policy-Based RL):** Neural policies for continuous control, policy-gradient and actor–critic intuition, and PPO/SAC overview with a MuJoCo demo.
 * **Session 10 (POMDP 1):** Partial observability, observations, belief states, belief updates, and planning under uncertainty.
 * **Session 11 (POMDP 2):** Short recap followed by a detailed walkthrough of the POMDP homework solution, emphasizing belief updates and common mistakes.

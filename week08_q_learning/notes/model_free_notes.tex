@@ -1,0 +1,604 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=18mm,headheight=15pt,headsep=6mm,footskip=10mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,array,enumitem,fancyhdr,xcolor,graphicx,pdflscape}
+\usepackage[hidelinks,pdfauthor={Robotics and Autonomous Systems -- TA materials},pdftitle={Week 8: Model-Free Prediction and Control}]{hyperref}
+\graphicspath{{assets/}}
+\definecolor{ink}{HTML}{18334C}
+\definecolor{quiet}{HTML}{4B5966}
+\definecolor{accent}{HTML}{176C70}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\abovedisplayskip}{6pt}
+\setlength{\belowdisplayskip}{6pt}
+\setlist{nosep,leftmargin=1.4em,topsep=3pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\scriptsize ROBOTICS \& AUTONOMOUS SYSTEMS / WEEK 8}
+\fancyhead[R]{\scriptsize MODEL-FREE PREDICTION AND CONTROL}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\scriptsize\color{quiet}\sources}
+\fancyfoot[R]{\scriptsize\thepage\ / 12}
+\newcommand{\sources}{}
+\newcommand{\sheet}[3]{\ifdefined\started\clearpage\fi\gdef\started{yes}\gdef\sources{#3}\phantomsection\pdfbookmark[0]{#2}{page#1}{\Large\bfseries\color{ink}#1. #2\par}\vspace{5pt}}
+\newcommand{\subhead}[1]{\par\vspace{4pt}{\bfseries\color{accent}#1}\par}
+\newcommand{\prompt}[1]{\par\textit{Predict first: #1}\par}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\argmax}{\operatorname*{arg\,max}}
+\newcommand{\update}{\leftarrow}
+\newcommand{\smallcaption}[1]{\par{\small\color{quiet}#1\par}}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\begin{document}
+
+\sheet{1}{Learning values from experience}{Sources: Brafman 14, PDF pp. 2--8; Silver prediction, pp. 3--10.}
+\textbf{Prediction evaluates a policy; control improves it.} Earlier, a known
+transition/reward model let us compute Bellman expectations. Now we observe
+transitions and learn directly from them. The environment still has dynamics;
+\emph{model-free} means these updates do not construct or query that model.
+Examples include travel-cost prediction, parking, robot walking and game play.
+
+\subhead{The data and the quantities we want}
+An episode is $S_0,A_0,R_1,S_1,\ldots,R_T,S_T$, where $S_T$ is terminal.
+Here $R_{t+1}$ is the reward \emph{after} $A_t$ (earlier course notes call it $R_t$).
+For discount $0\leq\gamma\leq1$,
+\[
+ G_t=\sum_{k=0}^{T-t-1}\gamma^kR_{t+k+1},\qquad
+ v_\pi(s)=\E_\pi[G_t\mid S_t=s].
+\]
+$q_\pi(s,a)$ forces action $a$ now and follows $\pi$ afterward. $V,Q$ are
+estimates; $v_\pi,q_\pi$ are true policy values; a star denotes optimal values.
+Reward is one observation, return is a realized sum, and value is its expectation.
+Unless stated otherwise we use finite tabular, episodic tasks and bounded rewards.
+For continuing discounted tasks, take $\gamma<1$ and an infinite return.
+
+\subhead{An expectation becomes an incremental sample mean}
+For independent samples $X_i\sim p$, let $Y_i=f(X_i)$ and $y=\E_p[f(X)]$.
+The Monte Carlo estimate is $\hat y_n=n^{-1}\sum_{i=1}^nY_i$.
+There is no need to store all old samples:
+\begin{align*}
+ \hat y_n&=\frac{(n-1)\hat y_{n-1}+Y_n}{n}
+ =\hat y_{n-1}+\frac1n(Y_n-\hat y_{n-1}).
+\end{align*}
+This gives the shared learning pattern
+\[
+ \boxed{\text{estimate}\ \update\ \text{estimate}
+       +\alpha\,(\text{target}-\text{estimate}).}
+\]
+$\alpha$ is a step size; $\gamma$ discounts rewards. They have different jobs.
+With $\alpha_n=1/n$ we get the exact sample mean. A constant $\alpha$ forgets
+old data exponentially: useful for tracking change, but generally leaves noise
+around a stationary value rather than converging exactly to it.
+
+\subhead{From samples to reinforcement learning}
+MC uses a complete sampled return as its target. TD substitutes a reward plus
+an estimated continuation. Control also changes which actions are selected.
+Neither rewards nor TD errors are expert action labels, unlike imitation learning.
+\smallcaption{Lecture key (references use physical PDF pages): Ronen I. Brafman,
+Lecture 14, Model-Free Prediction (14-MFPredictionA.pdf); David Silver,
+Lecture 4, Model-Free Prediction (Silver-MFPrediction.pdf) and
+Lecture 5, Model-Free Control (15-MFControl.pdf). Numerical trajectories
+in these notes are TA examples, not additional assignment requirements.}
+
+\sheet{2}{Statistics and importance sampling}{Sources: Brafman 14, PDF pp. 9--22.}
+\subhead{Bias, variability and convergence answer different questions}
+The estimator $\hat y_n$ is random because its data are random:
+\[
+ \operatorname{Bias}(\hat y_n)=\E[\hat y_n]-y,\qquad
+ \operatorname{Var}(\hat y_n)=\E[(\hat y_n-\E\hat y_n)^2].
+\]
+Bias measures systematic error; variance measures variation across repeated
+datasets. When the quantities exist,
+$\E[(\hat y_n-y)^2]=\operatorname{Var}(\hat y_n)+\operatorname{Bias}(\hat y_n)^2$.
+
+\textbf{Consistency:} for every $\varepsilon>0$,
+$P(|\hat y_n-y|>\varepsilon)\to0$.
+\textbf{Strong consistency:} $P(\lim_n\hat y_n=y)=1$.
+Strong consistency implies consistency; the converse need not hold.
+The strong law of large numbers says that the sample mean of i.i.d.\ integrable
+$Y_i$ converges almost surely to $\E Y_i$. Finite variance is not required for
+this version of the law. Within-episode RL samples need not be independent;
+their convergence requires the relevant visitation/dependence assumptions.
+
+\begin{itemize}
+\item \textbf{Unbiased, inconsistent:} $T_n=Y_n$ for nondegenerate i.i.d.\ data.
+Its expectation is correct, but its error distribution never shrinks.
+\item \textbf{Biased, consistent:} $T_n=\bar Y_n+1/n$. Its bias is $1/n$, yet
+it converges almost surely to $y$.
+\end{itemize}
+
+\subhead{What if the data come from another distribution?}
+Want $\E_p[f(X)]$, but can sample only $X\sim b$.
+Require \textbf{coverage}: $b(x)>0$ wherever $p(x)>0$.
+For discrete variables,
+\[
+ \E_p[f(X)]=\sum_x b(x)\frac{p(x)}{b(x)}f(x)
+ =\E_b[w(X)f(X)],\quad w(x)=\frac{p(x)}{b(x)}.
+\]
+Replace sums by integrals for densities. Ordinary importance sampling uses
+\[
+ \hat y_{\mathrm{IS}}=\frac1n\sum_{i=1}^n w(X_i)f(X_i),\qquad X_i\sim b.
+\]
+With i.i.d.\ proposal samples, coverage and integrability, it is unbiased and
+strongly consistent. Large weights can nevertheless cause very high variance;
+consistency alone does not make a small dataset reliable.
+
+\textbf{Check:} $p=(0.8,0.2)$, $b=(0.5,0.5)$, $f=(1,3)$ gives weights
+$(1.6,0.4)$. Both expectations equal $1.4$:
+\[
+ 0.5(1.6)(1)+0.5(0.4)(3)=1.4=0.8(1)+0.2(3).
+\]
+Page 10 applies the same identity to behavior and target policies.
+
+\sheet{3}{Monte Carlo prediction}{Sources: Brafman 14, PDF pp. 23--28; Silver prediction, pp. 4--10.}
+\textbf{Fix the policy $\pi$.} Generate complete episodes, compute returns,
+and average the returns following visits to each state. No transition matrix
+is needed. A separate estimate and count belong to each state.
+
+\subhead{One trajectory, two visits to the same state}
+Use $\gamma=0.9$ throughout the worked prediction examples:
+\[
+ S\ \xrightarrow{\ 1\ }\ U\ \xrightarrow{\ 2\ }\ S
+ \ \xrightarrow{\ 3\ }\ \text{terminal}.
+\]
+\prompt{Which returns are observations of the value of $S$?}
+\[
+ G_2=3,\qquad G_1=2+0.9(3)=4.7,\qquad
+ G_0=1+0.9(2)+0.9^2(3)=5.23.
+\]
+\begin{center}
+\begin{tabular}{@{}lll@{}}\toprule
+Method & Returns used for $S$ & Estimate from this episode \\\midrule
+First-visit MC & $G_0$ only & $5.23$ \\
+Every-visit MC & $G_0,G_2$ & $(5.23+3)/2=4.115$ \\\bottomrule
+\end{tabular}
+\end{center}
+First-visit means the \emph{earliest chronological} visit, not the first state
+encountered in a backward pass. Across independent episodes, its sampled
+returns are unbiased under the fixed policy. Every-visit returns are correlated
+within an episode; their ratio-of-totals estimate can be biased at finite episode
+counts. Both are consistent under standard episodic visitation assumptions.
+
+\subhead{The complete prediction algorithm}
+Initialize $V(s)$ arbitrarily and $N(s)=0$. Repeatedly:
+\begin{enumerate}
+\item Generate an episode following the fixed policy $\pi$.
+\item Set $G=0$; traverse transitions backward, setting $G\update R_{t+1}+\gamma G$.
+\item For every selected visit (all visits, or only earliest visits), set
+\[
+ N(S_t)\update N(S_t)+1,\qquad
+ V(S_t)\update V(S_t)+\frac{G-V(S_t)}{N(S_t)}.
+\]
+\end{enumerate}
+A constant step size instead gives $V(S_t)\update V(S_t)+\alpha(G_t-V(S_t))$.
+For the first visit above, old $V(S)=2$ and $\alpha=0.2$ give
+$2+0.2(5.23-2)=2.646$.
+
+\textbf{Blackjack evaluation:} state = player sum, dealer's visible card,
+usable ace; fixed policy = stick at 20 or above, otherwise hit. Average
+win/draw/loss returns to estimate this policy's values. This is not yet
+learning a better policy. Ordinary complete-return MC must wait for episode
+end; long or continuing tasks motivate TD.
+
+\sheet{4}{TD: learn before the outcome is known}{Sources: Brafman 14, PDF pp. 29--35; Silver prediction, pp. 11--19.}
+\subhead{Driving Home: a more informed guess becomes a target}
+At the office, predicted travel time is 30 minutes. Five minutes later, at the
+car, predicted remaining time is 35. TD corrects the office prediction toward
+$5+35=40$, an error of $+10$. MC waits for arrival at 43 minutes, then uses an
+error of $+13$. These are time predictions with $\gamma=1$; smaller is better.
+The reward-maximization formulation would use negative travel times.
+
+\subhead{TD(0): one sampled transition, one bootstrap}
+\[
+ y_t=R_{t+1}+\gamma V(S_{t+1}),\quad
+ \delta_t=y_t-V(S_t),\quad V(S_t)\update V(S_t)+\alpha\delta_t.
+\]
+For the first transition on page 3, initialize $V(S)=2,V(U)=4$:
+\[
+ y_0=1+0.9(4)=4.6,\quad \delta_0=2.6,\quad
+ \boxed{V(S)\update 2+0.2(2.6)=2.52.}
+\]
+A positive TD error raises the estimate; a negative error lowers it. At a
+\emph{true terminal}, continuation value is zero, retaining the arrival reward.
+An external time cap is different: bootstrap from the final observation when
+the underlying task continues, and never from the reset observation.
+
+\subhead{What changes when the target is an estimate?}
+MC uses $G_t$: sampled future rewards, no bootstrap. Returns for selected
+first visits are unbiased under the fixed policy, but often noisy.
+TD uses $R_{t+1}+\gamma V(S_{t+1})$: online, usable for continuing tasks,
+and sensitive to initialization. The estimated continuation generally introduces
+bias; replacing $V$ by the true $v_\pi$ gives an unbiased target.
+TD often has lower target variance and better data efficiency; neither is
+a universal ordering. Tabular convergence needs sufficient visits and suitable
+step sizes. Function approximation requires separate analysis.
+\begin{center}
+\includegraphics[width=0.66\linewidth]{random_walk_comparison.png}
+\end{center}
+\smallcaption{Silver prediction, p. 19. Five-state random walk: terminal rewards
+0/1, equiprobable left/right moves, start at the center. Curves compare step
+sizes, not a universal MC/TD ranking. True values are $1/6,\ldots,5/6$.}
+
+\sheet{5}{Finite data and the DP--MC--TD connection}{Sources: Silver prediction, pp. 20--29; control, pp. 41--42.}
+\subhead{The A/B example: the same data, different answers}
+Take $\gamma=1$. The dataset contains eight episodes:
+\[
+ A\xrightarrow{0} B\xrightarrow{0}\text{terminal};\qquad
+ \underbrace{B\xrightarrow{1}\text{terminal}\quad\cdots\quad
+ B\xrightarrow{1}\text{terminal}}_{6\ \text{episodes}};\qquad
+ B\xrightarrow{0}\text{terminal}.
+\]
+\prompt{After repeatedly fitting this fixed batch, what should $V(A)$ be?}
+MC fits observed returns. $A$ has one observed return, zero; $B$ has six ones
+and two zeros:
+\[
+ V_{\mathrm{MC}}(A)=0,\qquad V_{\mathrm{MC}}(B)=6/8=0.75.
+\]
+Batch TD fits the one-step relationships: the observed transition from $A$
+always goes to $B$, with reward zero. Therefore
+\[
+ V_{\mathrm{TD}}(B)=0.75,\qquad V_{\mathrm{TD}}(A)=0+V_{\mathrm{TD}}(B)=0.75.
+\]
+These are converged \emph{batch solutions}, not the results of one pass at an
+arbitrary constant step size. MC minimizes squared error to observed returns.
+TD solves the maximum-likelihood Markov reward model implicit in those
+transitions: \textbf{certainty equivalence}. TD need not explicitly build that model.
+
+\subhead{Why the Markov property matters}
+TD pools information about the future whenever the same state reappears,
+treating that state as sufficient to predict the continuation. This can improve
+efficiency in Markov environments. With aliased observations, that assumption
+can fail; MC does not impose the same one-step Markov relationships and can
+behave better. It still estimates returns for the data-generating policy.
+
+\begin{center}
+\begin{tabular}{@{}lccc@{}}\toprule
+Method & Model expectation? & Samples experience? & Bootstraps? \\\midrule
+DP policy evaluation & Yes & No & Yes \\
+Monte Carlo & No & Yes & No \\
+TD(0) & No & Yes & Yes \\\bottomrule
+\end{tabular}
+\end{center}
+DP uses $\E_\pi[R_{t+1}+\gamma V(S_{t+1})\mid S_t=s]$; TD samples its
+one-step target; MC follows a sampled branch to the end. \emph{Backup width}
+is full expectation versus sampling; \emph{depth} is how far we look before
+bootstrapping. Full-width deep backups connect to exhaustive search; sampled
+deep backups connect to MC. Model-free learning is not search over a known map.
+
+\sheet{6}{Multi-step prediction and the lambda-return}{Sources: Silver prediction, pp. 30--37.}
+\subhead{Interpolate between one step and a complete return}
+An $n$-step target uses $n$ observed rewards, then a value estimate:
+\[
+ G_t^{(n)}=\sum_{k=0}^{n-1}\gamma^kR_{t+k+1}+\gamma^nV(S_{t+n}),
+ \qquad V(S_t)\update V(S_t)+\alpha[G_t^{(n)}-V(S_t)].
+\]
+This formula assumes $t+n<T$. If the terminal is reached first, stop there
+and use zero continuation. Never include rewards after an episode reset.
+$n=1$ gives TD(0); a horizon reaching termination gives the MC return.
+An $n$-step update waits for those $n$ transitions, or an earlier terminal.
+
+\subhead{Work several horizons on the same data}
+Reuse $S\xrightarrow{1}U\xrightarrow{2}S\xrightarrow{3}\text{terminal}$ with
+$\gamma=0.9$. Hold the estimates fixed at $V(S)=2,V(U)=4$:
+\begin{align*}
+ G_0^{(1)}&=1+0.9(4)=4.6,\\
+ G_0^{(2)}&=1+0.9(2)+0.9^2(2)=4.42,\\
+ G_0^{(3)}&=1+0.9(2)+0.9^2(3)=5.23.
+\end{align*}
+More steps use more observed rewards and rely less on the learned tail;
+they also introduce more sampled variability. Simply average horizons if desired,
+for example $(G_0^{(1)}+G_0^{(2)})/2=4.51$.
+
+\subhead{Forward-view TD($\lambda$): a geometrically weighted mixture}
+For $M=T-t$ remaining transitions and $0\leq\lambda\leq1$,
+\[
+ \boxed{G_t^\lambda=(1-\lambda)\sum_{n=1}^{M-1}
+ \lambda^{n-1}G_t^{(n)}+\lambda^{M-1}G_t.}
+\]
+The final term collects the remaining weight at episode end. The weights sum to one:
+\[
+ (1-\lambda)\sum_{j=0}^{M-2}\lambda^j+\lambda^{M-1}=1.
+\]
+For $M=1$, the empty sum is zero and the final weight is one.
+\[
+ \lambda=0:\ G_t^\lambda=G_t^{(1)};\qquad
+ \lambda=1:\ G_t^\lambda=G_t.
+\]
+With $\lambda=0.5$ and $M=3$, the weights are $0.5,0.25,0.25$:
+\[
+ G_0^{0.5}=0.5(4.6)+0.25(4.42)+0.25(5.23)=4.7125.
+\]
+Update the selected visit toward this target, as usual. The complete forward
+view needs future rewards. Silver's 19-state random walk (terminal rewards
+$-1,+1$) illustrates how performance changes with $n$, $\lambda$ and step size;
+there is no universally best horizon. Next: an online credit-assignment mechanism.
+
+\sheet{7}{Eligibility traces and forward/backward views}{Sources: Silver prediction, pp. 38--50.}
+\subhead{Remember which states deserve credit}
+A late reward may be caused by states visited long ago. \textbf{Recency} favors
+recent states; \textbf{frequency} favors repeatedly visited states. An accumulating
+eligibility trace combines both. Reset all traces at each episode start:
+\[
+ E_{-1}(s)=0,\qquad E_t(s)=\gamma\lambda E_{t-1}(s)+\ind\{S_t=s\}.
+\]
+After observing the next reward/state, compute one TD error, then update
+\emph{all} state estimates in proportion to their traces:
+\[
+ \delta_t=R_{t+1}+\gamma V(S_{t+1})-V(S_t),\qquad
+ V(s)\update V(s)+\alpha\delta_tE_t(s).
+\]
+At $\lambda=0$, only the current state's trace is nonzero: exactly TD(0).
+At $\lambda=1$, traces retain discounted credit over the whole episode.
+
+\subhead{Why the forward and backward views are connected}
+Hold $V$ fixed throughout an episode, including $V(S_T)=0$. Consecutive value
+terms cancel when discounted TD errors are added:
+\begin{align*}
+ \delta_t+\gamma\delta_{t+1}+\cdots+\gamma^{T-t-1}\delta_{T-1}
+ &=G_t-V(S_t),\\
+ \sum_{k=t}^{T-1}(\gamma\lambda)^{k-t}\delta_k
+ &=G_t^\lambda-V(S_t).
+\end{align*}
+For example, the first sum begins
+$[R_{t+1}+\gamma V(S_{t+1})-V(S_t)]
++\gamma[R_{t+2}+\gamma V(S_{t+2})-V(S_{t+1})]+\cdots$.
+The intermediate values telescope away. Traces collect this sum for each visit.
+
+\textbf{Repeated-state check, with frozen values from page 6:}
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}\toprule
+Time $t$ & 0 & 1 & 2 \\\midrule
+$\delta_t$ & $2.6$ & $-0.2$ & $1$ \\
+$E_t(S)$ for $\gamma\lambda=0.45$ & $1$ & $0.45$ & $1.2025$ \\\bottomrule
+\end{tabular}
+\end{center}
+Accumulated offline change is
+$\Delta V(S)=0.2[2.6-0.2(0.45)+1.2025]=0.7425$.
+Forward-view changes for \emph{both} visits give the same result:
+$0.2[(4.7125-2)+(3-2)]=0.7425$.
+
+\textbf{Equivalence has conditions.} Ordinary forward/backward views agree
+in total offline update when values are frozen and changes applied at episode
+end. Standard online TD($\lambda$) changes values during the episode and is
+generally not exactly equivalent. TD(1) is thus exactly every-visit MC in this
+offline sense, not an unconditional identity of online algorithms. The
+exact/true-online extension modifies traces/updates to recover an appropriate
+online forward-view equivalence; its machinery is beyond this compact treatment.
+
+\sheet{8}{From prediction to Monte Carlo control}{Sources: Silver control, pp. 3--19.}
+\subhead{Generalized policy iteration: evaluate, then improve}
+Alternate approximate evaluation of the current policy with policy improvement.
+Knowing $V$ alone does not tell a model-free agent which action leads to good
+successors. Learning $Q(s,a)$ lets it improve directly:
+\[
+ \pi'(s)\in\argmax_a q_\pi(s,a).
+\]
+For exact values, $q_\pi(s,\pi'(s))\geq v_\pi(s)$; repeatedly applying the
+Bellman expectation inequality gives $v_{\pi'}\geq v_\pi$. A sampled update
+to an imperfect $Q$ need not improve the policy immediately.
+
+\subhead{Greed alone can prevent learning}
+If one door gave 0 and another gave 1, always choosing the second never tells
+us whether the first was merely unlucky. With $m$ actions, an $\varepsilon$-greedy
+policy samples uniformly with probability $\varepsilon$, otherwise choosing a
+maximizing action. For a unique maximizer,
+\[
+ \pi(a_*\mid s)=1-\varepsilon+\varepsilon/m,\qquad
+ \pi(a\ne a_*\mid s)=\varepsilon/m.
+\]
+For $m=4,\varepsilon=0.2$, this is $0.85,0.05,0.05,0.05$.
+Exploration can choose a greedy action too. With $k$ tied maximizers and uniform
+tie-breaking, each receives $(1-\varepsilon)/k+\varepsilon/m$.
+An $\varepsilon$-greedy improvement with respect to exact $q_\pi$ improves an
+$\varepsilon$-soft policy: both allocate at least $\varepsilon/m$ to each action,
+and the new policy assigns the remaining mass to the best actions.
+
+\subhead{MC control: improve after each episode}
+Initialize $Q(s,a),N(s,a)=0$. Generate an episode using
+$\pi=\varepsilon$-greedy$(Q)$. Compute returns backward. For selected
+state--action visits, update
+\[
+ N(s,a)\update N(s,a)+1,\quad
+ Q(s,a)\update Q(s,a)+\frac{G_t-Q(s,a)}{N(s,a)}.
+\]
+Then improve $\pi$ to be $\varepsilon$-greedy with respect to the new $Q$.
+This interleaves incomplete evaluation and improvement; it is not full policy
+evaluation before every change. Unlike prediction, the policy changes, so old
+returns are not samples of one fixed $q_\pi$.
+
+\textbf{GLIE:} every relevant state--action pair is visited infinitely often,
+while action selection becomes greedy in the limit. A schedule such as
+$\varepsilon_k=1/k$ tends to zero, but does not by itself guarantee coverage
+of a multi-step environment. Tabular convergence claims also require the
+appropriate evaluation/step-size and task assumptions. Fixed $\varepsilon>0$
+keeps exploration; it is not greedy in the limit. In Blackjack control, actions
+are now improved rather than just evaluating the fixed ``stick at 20'' policy.
+
+\sheet{9}{SARSA: TD control and its extensions}{Sources: Silver control, pp. 20--31.}
+\subhead{One-step SARSA learns the policy actually being followed}
+The name lists the observed tuple $(S_t,A_t,R_{t+1},S_{t+1},A_{t+1})$:
+\[
+ y_t=R_{t+1}+\gamma Q(S_{t+1},A_{t+1}),\qquad
+ Q(S_t,A_t)\update Q(S_t,A_t)+\alpha[y_t-Q(S_t,A_t)].
+\]
+Initialize $Q$; each episode choose $A$ from an $\varepsilon$-greedy policy.
+Repeat: execute $A$, observe $R,S'$, choose $A'$ from the same policy at $S'$,
+update $Q(S,A)$, then set $(S,A)\update(S',A')$. If $S'$ is terminal, use
+target $R$ and do not choose another action. The actual exploratory $A'$ is
+used in the target: SARSA is \textbf{on-policy}.
+
+\textbf{Windy Gridworld:} each move earns $-1$ until the goal; columns add an
+upward displacement of $0,0,0,1,1,1,2,2,1,0$. With $\gamma=1$, SARSA learns
+how to reach the goal despite this wind. Silver's learning curve illustrates
+improving episode completion, rather than a change to the update formula.
+
+\subhead{n-step SARSA: replace the bootstrap tail}
+For $t+n<T$, use the action-value return
+\[
+ G_{t,Q}^{(n)}=\sum_{k=0}^{n-1}\gamma^kR_{t+k+1}
+             +\gamma^nQ(S_{t+n},A_{t+n}).
+\]
+Update $Q(S_t,A_t)$ toward this target after the required transitions arrive.
+At an earlier terminal, omit the bootstrap tail. The next actions are still
+sampled from the policy being evaluated. This is the action-value counterpart
+of page 6, not a maximum over future actions.
+
+\subhead{SARSA($\lambda$): traces belong to state--action pairs}
+The forward view mixes these $n$-step Q-returns with the same finite-episode
+$\lambda$ weights. The backward view resets traces at episode start and uses
+\begin{align*}
+ E_t(s,a)&=\gamma\lambda E_{t-1}(s,a)+\ind\{S_t=s,A_t=a\},\\
+ \delta_t&=R_{t+1}+\gamma Q(S_{t+1},A_{t+1})-Q(S_t,A_t),\\
+ Q(s,a)&\update Q(s,a)+\alpha\delta_tE_t(s,a)\quad\text{for all }(s,a).
+\end{align*}
+One-step SARSA changes only the current pair; traces spread credit over the
+visited path. The same offline/online equivalence qualifications apply.
+
+\textbf{Convergence is conditional:} for finite tabular discounted tasks
+(or suitable proper episodic tasks), SARSA's standard optimality result uses
+GLIE and per-pair Robbins--Monro step sizes:
+\[
+ \sum_j\alpha_j(s,a)=\infty,\qquad \sum_j\alpha_j(s,a)^2<\infty.
+\]
+Here $j$ counts visits to that pair. Fixed step sizes or exploration rates
+and a finite run do not establish that theorem's conclusion.
+
+\sheet{10}{Off-policy learning and Q-learning}{Sources: Silver control, pp. 32--42.}
+\textbf{Behavior $b$ collects data; target $\pi$ is learned about.} Off-policy
+learning can reuse older experience or observations of other agents, or learn
+a greedy target while acting exploratorily. Prediction still needs action coverage.
+Environment transition probabilities cancel in ratios when both policies
+interact with the same dynamics.
+
+\subhead{Importance correction: whole returns versus one step}
+For state-value prediction define
+$\rho_t=\pi(A_t\mid S_t)/b(A_t\mid S_t)$ and
+$W_{t:T-1}=\prod_{k=t}^{T-1}\rho_k$. Ordinary off-policy MC uses target
+$W_{t:T-1}G_t$. Products can have extreme variance or be zero.
+One-step TD can instead use the lecture's corrected target:
+\[
+ V(S_t)\update V(S_t)+\alpha[\rho_t(R_{t+1}+\gamma V(S_{t+1}))-V(S_t)].
+\]
+Only the current action ratio is needed: the continuation already estimates
+the target policy. The common alternative $\alpha\rho_t\delta_t$ has the same
+conditional expected update under coverage, but differs on individual samples.
+Neither form solves missing coverage or inaccurate bootstrap estimates.
+
+\subhead{Q-learning: target the best next action}
+Bellman optimality gives
+$q_*(s,a)=\E[R_{t+1}+\gamma\max_{a'}q_*(S_{t+1},a')\mid s,a]$.
+Replace its expectation by a sample and move toward that target:
+\[
+ \boxed{Q(S_t,A_t)\update Q(S_t,A_t)+\alpha
+ [R_{t+1}+\gamma\max_{a'}Q(S_{t+1},a')-Q(S_t,A_t)].}
+\]
+Loop: choose $A$ using behavior $b$ (e.g.\ $\varepsilon$-greedy), execute it,
+observe $R,S'$, update one entry, set $S\update S'$, repeat/reset. At a true
+terminal the target is $R$. The greedy \emph{target} need not equal the behavior's
+next action.
+
+\subhead{The connection to importance sampling}
+Think of the target as \textbf{correcting from $\varepsilon$-greedy behavior to
+a greedy target policy}. For the current, fixed $Q$, let
+$b=\pi_{\varepsilon\text{-greedy}(Q)}$ collect data and
+$\pi_g=\pi_{\mathrm{greedy}(Q)}$ be the target.
+Assume $b(a'\mid s')>0$ wherever $\pi_g(a'\mid s')>0$.
+Importance sampling would correct the next-action expectation as follows:
+\[
+\begin{aligned}
+ \E_{A'\sim b(\cdot\mid s')}
+ \left[\frac{\pi_g(A'\mid s')}{b(A'\mid s')}Q(s',A')\right]
+ &=\sum_{a'}\pi_g(a'\mid s')Q(s',a')\\
+ &=\max_{a'}Q(s',a').
+\end{aligned}
+\]
+The last equality holds because the greedy target puts all its probability
+on maximizing actions (including any ties).
+Thus \textbf{Q-learning's target can be viewed through the importance-sampling
+idea}: it corrects from exploratory behavior to greedy continuation.
+Because this corrected expectation is simply $\max Q$, Q-learning calculates
+it directly instead of explicitly weighting a sampled next action.
+
+Tabular convergence to $q_*$ requires bounded rewards, sufficient pair visits,
+Robbins--Monro step sizes and discounted/proper-episodic task assumptions.
+
+\subhead{Same transition, different learning objective}
+Old $Q=2$, reward $1$, next values $[4,1,-2,0]$, actual next action's value $1$,
+$\gamma=0.9$, $\alpha=0.2$:
+\[
+ \text{SARSA: }2+0.2(1+0.9\cdot1-2)=\boxed{1.98};\quad
+ \text{Q-learning: }2+0.2(1+0.9\cdot4-2)=\boxed{2.52}.
+\]
+In \textbf{Cliff Walking}, ordinary moves cost $-1$; a fall costs $-100$ and
+returns to the start. With ongoing exploration, SARSA accounts for exploratory
+falls and tends toward a safer route. Q-learning targets the greedy shortest
+route near the cliff while its behavior can still fall. Thus training returns
+and greedy evaluation answer different questions; freeze learning for evaluation.
+
+\clearpage
+\begin{landscape}
+\gdef\sources{Sources: all three supplied lectures; conditions and notation as defined on pp. 1--10.}
+\phantomsection\pdfbookmark[0]{Comparison: prediction}{comparisonprediction}
+{\Large\bfseries\color{ink}11. Comparison: prediction and DP reference methods\par}
+\vspace{4pt}
+{\fontsize{11}{13}\selectfont
+All rows use $X\update X+\alpha(y-X)$ unless a full DP assignment is specified.
+For terminal successors, continuation is zero. Here $r=R_{t+1}$, $s'=S_{t+1}$,
+$\rho=\pi(A_t|S_t)/b(A_t|S_t)$, and $W$ is the remaining trajectory product.\par}
+\vspace{5pt}
+\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.12}
+\fontsize{11}{13}\selectfont\hyphenpenalty=10000
+\begin{tabular}{@{}P{26mm}P{16mm}P{20mm}P{56mm}P{22mm}P{22mm}P{25mm}P{45mm}@{}}
+\toprule
+\textbf{Method} & \textbf{Purpose} & \textbf{Data or model} & \textbf{Target $y$} & \textbf{Depth; bootstrap} & \textbf{When updated} & \textbf{Policy relation} & \textbf{Main distinction / limitation} \\\midrule
+DP policy evaluation & Learn $v_\pi$ & Known $P,r$ & $\E_\pi[r+\gamma V(s')\mid s]$ & One step; yes & Scheduled model backups & Fixed $\pi$ & Full expectation; assign target, rather than sampling it. \\[5pt]
+Value iteration & Learn $v_*$ & Known $P,r$ & $\max_a\E[r+\gamma V(s')\mid s,a]$ & One step; yes & Scheduled model backups & Optimality backup & Max over expected action returns; extract greedy policy using model. \\[5pt]
+First-visit MC & Learn $v_\pi$ & Episodes & $G_t$ at earliest visit to $s$ & To terminal; no & After episode & On-policy & Unbiased return samples for a fixed policy; often high variance. \\[5pt]
+Every-visit MC & Learn $v_\pi$ & Episodes & $G_t$ at each visit to $s$ & To terminal; no & After episode & On-policy & Correlated within-episode returns; finite-sample estimate may be biased. \\[5pt]
+TD(0) & Learn $v_\pi$ & Transitions & $r+\gamma V(s')$ & One step; yes & Each transition & On-policy & Online; estimated tail generally introduces bias; often lower variance. \\[5pt]
+n-step TD & Learn $v_\pi$ & Sequences & $\begin{gathered}\sum_{k=0}^{n-1}\gamma^kR_{t+k+1}\\{}+\gamma^nV(S_{t+n})\end{gathered}$ & $n$ steps; tail if nonterminal & After $n$ steps or terminal & On-policy & Controls dependence on observations versus the learned tail. \\[5pt]
+TD($\lambda$) & Learn $v_\pi$ & Sequences & $G_t^\lambda$ (forward view) & Mixed depths; except $\lambda=1$ & End in full forward view; online via traces & On-policy & State traces distribute credit; exact offline equivalence needs frozen values. \\[5pt]
+IS MC prediction & Learn $v_\pi$ & Episodes from $b$ & $W_{t:T-1}G_t$ & To terminal; no & After episode & Off-policy & Needs coverage; products of ratios may have extreme variance. \\[5pt]
+IS TD prediction & Learn $v_\pi$ & Transitions from $b$ & $\rho_t[r+\gamma V(s')]$ (lecture form) & One step; yes & Each transition & Off-policy & One action ratio; $\rho_t\delta_t$ is another expected-update-equivalent form. \\
+\bottomrule
+\end{tabular}\par
+\end{landscape}
+
+\begin{landscape}
+\phantomsection\pdfbookmark[0]{Comparison: control}{comparisoncontrol}
+{\Large\bfseries\color{ink}12. Comparison: control\par}
+\vspace{4pt}
+{\fontsize{11}{13}\selectfont
+Same columns and update convention as page 11. $a'=A_{t+1}$ is the actual
+next action for SARSA. $G_{t,Q}^{(n)}$ and its finite-episode $\lambda$ mixture
+are defined on page 9. Targets stop at true terminals.\par}
+\vspace{5pt}
+{\fontsize{11}{13}\selectfont
+\textbf{Reading the whole comparison.}
+DP evaluation $\leftrightarrow$ TD prediction; Q-policy evaluation
+$\leftrightarrow$ SARSA; Q-value iteration $\leftrightarrow$ Q-learning:
+each replaces an appropriate full Bellman expectation by a sampled target.
+Multi-step and trace methods change backup depth and credit assignment.
+Exploration selects data; the target specifies what is learned.\par
+\textbf{Conditions matter.}
+Optimality claims are asymptotic, tabular statements under the stated task,
+coverage and step-size assumptions. SARSA's standard result uses GLIE;
+Q-learning's behavior need not become greedy if coverage persists.
+Constant $\varepsilon$, constant $\alpha$ and a short successful run are not
+a general convergence proof. Training returns include exploration; evaluation
+uses a specified frozen policy and separate rollouts.\par}
+\vspace{5pt}
+\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.18}
+\fontsize{11}{13}\selectfont\hyphenpenalty=10000
+\begin{tabular}{@{}P{26mm}P{16mm}P{20mm}P{56mm}P{22mm}P{22mm}P{25mm}P{45mm}@{}}
+\toprule
+\textbf{Method} & \textbf{Purpose} & \textbf{Data or model} & \textbf{Target $y$} & \textbf{Depth; bootstrap} & \textbf{When updated} & \textbf{Policy relation} & \textbf{Main distinction / limitation} \\\midrule
+MC control & Improve $Q,\pi$ & Episodes & $G_t$ for selected $(s,a)$ visits & To terminal; no & After episode & On-policy, improving $\pi$ & $\varepsilon$-greedy improvement; GLIE names limiting exploration requirements; policies change. \\[10pt]
+SARSA & Improve $Q,\pi$ & Transitions plus next action & $r+\gamma Q(s',a')$ & One step; yes & After next action is chosen & On-policy & Evaluates exploratory continuation; actual $a'$ matters. \\[10pt]
+n-step SARSA & Improve $Q,\pi$ & Sequences plus tail action & $\begin{gathered}\sum_{k=0}^{n-1}\gamma^kR_{t+k+1}\\{}+\gamma^nQ(S_{t+n},A_{t+n})\end{gathered}$ & $n$ steps; tail if nonterminal & After $n$ steps or terminal & On-policy & Longer sampled continuation; same policy supplies tail action. \\[10pt]
+SARSA($\lambda$) & Improve $Q,\pi$ & Sequences & $\lambda$ mixture of $G_{t,Q}^{(n)}$ (forward view) & Mixed depths; except $\lambda=1$ & Online via pair traces & On-policy & Traces belong to $(s,a)$, not just $s$; online/offline distinction remains. \\[10pt]
+Q-learning & Learn $q_*$ & Transitions & $r+\gamma\max_{a'}Q(s',a')$ & One step; yes & Each transition & Off-policy greedy target & Behavior may explore; no IS ratio for this one-step tabular Q update. \\
+\bottomrule
+\end{tabular}\par
+\end{landscape}
+\end{document}

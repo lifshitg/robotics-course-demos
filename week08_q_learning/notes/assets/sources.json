@@ -1,0 +1,20 @@
+{
+  "source_filename": "Silver-MFPrediction.pdf",
+  "source_sha256": "c5803689267468d53bc7ad7156f7a3135e2791cd835ba5ac88d0e4e531656199",
+  "author": "David Silver",
+  "lecture": "Lecture 4: Model-Free Prediction",
+  "physical_pdf_page": 19,
+  "render_dpi": 300,
+  "normalized_bounds": [
+    0.02,
+    0.22,
+    0.98,
+    0.96
+  ],
+  "file": "random_walk_comparison.png",
+  "pixels": [
+    1452,
+    840
+  ],
+  "sha256": "7dbcaadea1e0ea29e03f78ee089ad9166c81193320e75c24ad2b1cc43f357a72"
+}
